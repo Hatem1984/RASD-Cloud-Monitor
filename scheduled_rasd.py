@@ -234,13 +234,15 @@ def require_github_scheduler() -> None:
 
 
 # Fixed digest of the additional address explicitly approved by the owner.
-# Keep the address itself in the protected repository Actions variable, not source.
+# Keep the address itself in the protected Actions secret, not source.
 APPROVED_REPORT_COPY_SHA256 = "3a7d7bbeab13d39598527216af04d1ab59f098c57c1dfc2eb93f604f487a0051"
 
 
 def approved_report_copy(sender: str, primary: str) -> str | None:
     """One explicitly authorized extra Gmail recipient; absent means legacy mode."""
     raw = os.environ.get("RASD_REPORT_CC", "")
+    if not raw.strip() and os.environ.get("RASD_REPORT_CC_REQUIRED") == "true":
+        raise RuntimeError("report_copy_recipient_required")
     if not raw:
         return None
     candidate = raw.strip().casefold()
@@ -269,13 +271,13 @@ def protected_credentials() -> tuple[str, str, str, PrivateGitHubLedger]:
         raise RuntimeError("sender_and_recipient_must_differ")
     if len(password) < 12 or len(token) < 16:
         raise RuntimeError("missing_protected_credentials")
+    # Validate required copy identity before any private ledger I/O.
+    approved_report_copy(sender, recipient)
     ledger = PrivateGitHubLedger(token)
     state, _ = ledger.read()
     actual = hashlib.sha256(recipient.encode()).hexdigest()
     if not hmac.compare_digest(actual, state["approved_recipient_sha256"]):
         raise RuntimeError("private_ledger_recipient_not_approved")
-    # Validate the additional recipient before *any* private CAS reservation.
-    approved_report_copy(sender, recipient)
     return sender, recipient, password, ledger
 
 
@@ -1220,6 +1222,8 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
 # Only fixed, reviewed failure codes may leave the public GitHub runner.
 # Never print an exception's arbitrary text, URL, secret or private ledger.
 PUBLIC_SCHEDULED_HOLD_CODES = frozenset({
+    "report_copy_recipient_not_approved",
+    "report_copy_recipient_required",
     "private_ledger_commit_not_visible",
     "private_ledger_commit_receipt_invalid",
     "private_ledger_request_failed",
