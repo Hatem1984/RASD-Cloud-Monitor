@@ -26,11 +26,4 @@ jobs:
           RASD_REPORT_TO: ''
           RASD_PRIVATE_LEDGER_TOKEN: ''
         run: python rasd_live_alborsa_no_send.py
-      - name: Preserve only one-day original source proof if accepted
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rasd-alborsa-real-original-word-no-send
-          path: rasd-live-qa/
-          if-no-files-found: ignore
-          retention-days: 1
+      # Original Word and JPEG evidence remains on the ephemeral runner; no public artifact.
