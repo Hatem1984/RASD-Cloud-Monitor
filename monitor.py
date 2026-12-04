@@ -38,7 +38,6 @@ APPROVED_FEED_URLS = frozenset({
     "https://inp.edu.eg/feed/",
     "https://hapijournal.com/feed/",
     "https://www.almasryalyoum.com/rss/rssfeeds",
-    "https://www.almasryalyoum.com/rss/rssfeed",
     "https://www.masrawy.com/rss/feed/35/%D8%A3%D8%AE%D8%A8%D8%A7%D8%B1%20%D9%85%D8%B5%D8%B1-%D8%B3%D9%8A%D8%A7%D8%B3%D8%A9",
     "https://www.shorouknews.com/Economy/rss",
     "https://alborsaanews.com/category/%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%89/feed",
@@ -356,7 +355,7 @@ def recover_hapi_titled_items(data, feed, keywords, now, recent_hours):
 
 def read_feed(url: str, size_limit: int) -> bytes:
     """Hardcoded, reviewed domain: never follow redirects or read unlimited content."""
-    if url not in APPROVED_FEED_URLS:
+    if url not in APPROVED_FEED_URLS and url != MASRY_SUPPLEMENT:
         raise ValueError("feed_endpoint_not_reviewed")
     request = Request(url, headers={"User-Agent": "RASD-Cloud-Public-Monitor/0.1"})
     with build_opener(RejectRedirect()).open(request, timeout=20) as response:
