@@ -38,6 +38,7 @@ APPROVED_FEED_URLS = frozenset({
     "https://inp.edu.eg/feed/",
     "https://hapijournal.com/feed/",
     "https://www.almasryalyoum.com/rss/rssfeeds",
+    "https://www.almasryalyoum.com/rss/rssfeed",
     "https://www.masrawy.com/rss/feed/35/%D8%A3%D8%AE%D8%A8%D8%A7%D8%B1%20%D9%85%D8%B5%D8%B1-%D8%B3%D9%8A%D8%A7%D8%B3%D8%A9",
     "https://www.shorouknews.com/Economy/rss",
     "https://alborsaanews.com/category/%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%89/feed",
@@ -56,6 +57,7 @@ SOURCE_FAILURE_CODES = frozenset({
     "rss_original_publisher_date_conflict_hold",
     "alborsa_listing_coverage_hold",
     "rss_original_duplicate_conflict",
+    "rss_supplement_coverage_hold", "rss_supplement_identity_conflict",
     "rss_xml_malformed", "network_timeout", "upstream_network_error",
     "http_301", "http_302", "http_303", "http_307", "http_308",
     "http_400", "http_401", "http_403", "http_404", "http_408",
@@ -366,6 +368,78 @@ def read_feed(url: str, size_limit: int) -> bytes:
         return data
 
 
+MASRY_PRIMARY = "https://www.almasryalyoum.com/rss/rssfeeds"
+MASRY_SUPPLEMENT = "https://www.almasryalyoum.com/rss/rssfeed"
+
+
+def apply_masry_supplement(config, sources, discovered, checked, fetch):
+    """Additional first-party feed, same approved publisher, forward-only.
+
+    Never replace primary inventory or claim a failed feed is healthy. A
+    supplement failure leaves primary candidates available but marks PARTIAL.
+    Both feeds keep the unchanged complete-item and downstream capture gates.
+    """
+    raw = config.get("almasry_supplement_activation_utc")
+    if raw is None:
+        return
+    if not isinstance(raw, str) or not raw.endswith("Z"):
+        raise ValueError("invalid_masry_supplement_activation")
+    activation = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    if checked < activation:
+        return
+    feeds = [f for f in config["feeds"] if f["id"] == "almasryalyoum"]
+    records = [r for r in sources if r["feed_id"] == "almasryalyoum"]
+    if not feeds and not records:
+        return
+    if (len(feeds) != 1 or len(records) != 1
+            or feeds[0]["url"] != MASRY_PRIMARY
+            or set(feeds[0]["allowed_article_hosts"]) !=
+                {"almasryalyoum.com", "www.almasryalyoum.com"}):
+        raise ValueError("masry_supplement_scope_hold")
+    f, r = feeds[0], records[0]
+    r["supplement_status"] = "failed"
+    r["supplement_verified_links"] = 0
+    r["supplement_new_candidates"] = 0
+    # Do not use a second route to evade a publisher refusal or rate limit.
+    if r.get("error_code") in {"http_401", "http_403", "http_429",
+                               "feed_redirect_blocked"}:
+        return
+    def hold(code):
+        # Keep the more specific primary failure if already degraded.
+        if r["status"] == "ok":
+            r.update(status="failed", error="ValueError", error_code=code)
+    try:
+        data = fetch(MASRY_SUPPLEMENT, config["max_feed_bytes"])
+        n, rows = parse_rss(data, {**f, "url": MASRY_SUPPLEMENT},
+                            config["keywords"], checked,
+                            config["recent_hours"], require_complete_items=True)
+        if n == 0:
+            raise ValueError("rss_supplement_coverage_hold")
+        existing = {x["id"]: x for x in discovered}
+        conflict = set()
+        added = []
+        for row in rows:
+            previous = existing.get(row["id"])
+            if previous is not None:
+                if (previous["headline"] != row["headline"] or
+                        parsedate_to_datetime(previous["published"]) !=
+                        parsedate_to_datetime(row["published"])):
+                    conflict.add(row["id"])
+                continue
+            if activation <= parsedate_to_datetime(row["published"]) <= checked:
+                added.append(row)
+        if conflict:
+            # Conflicting dates/titles are never admitted from either path.
+            discovered[:] = [x for x in discovered if x["id"] not in conflict]
+            hold("rss_supplement_identity_conflict")
+            return
+        discovered.extend(added)
+        r.update(supplement_status="ok", supplement_verified_links=n,
+                 supplement_new_candidates=len(added))
+    except Exception:
+        hold("rss_supplement_coverage_hold")
+
+
 def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15, require_complete_items: bool = False) -> dict:
     # The default preserves the original compact public monitoring response.
     # Reporting can explicitly request a larger validated pool before it sorts
@@ -498,6 +572,8 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     record["network_retry_delayed"] = True
                     sleep(1.25)
         sources.append(record)
+    if require_complete_items:
+        apply_masry_supplement(config, sources, discovered, checked, fetch)
     if not sources or all(item["status"] == "failed" for item in sources):
         raise RuntimeError("all_public_RSS_sources_failed")
     return {

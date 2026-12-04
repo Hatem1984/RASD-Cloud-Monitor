@@ -155,5 +155,6 @@
   ],
   "max_feed_bytes": 1500000,
   "recent_hours": 72,
-  "alborsa_listing_activation_utc": "2026-11-26T16:15:00Z"
+  "alborsa_listing_activation_utc": "2026-11-26T16:15:00Z",
+  "almasry_supplement_activation_utc": "2026-12-04T16:32:00Z"
 }
