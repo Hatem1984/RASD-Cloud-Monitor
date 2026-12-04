@@ -377,7 +377,7 @@ def capture_verified_original_frame(page, publisher: str, destination: Path,
 
 
 def capture_publisher(url: str, publisher: str, destination: Path,
-                      timeout_ms: int = 26000) -> dict:
+                      timeout_ms: int = 26000, *, date_only=False) -> dict:
     """Capture only a publicly published article within an approved publisher."""
     if not allowed_url(url, publisher):
         return {"ok": False, "reason": "publisher_not_approved"}
@@ -481,10 +481,31 @@ def capture_publisher(url: str, publisher: str, destination: Path,
                             canonical: [...document.querySelectorAll('link[rel="canonical"]')].map(e => e.href),
                             visible: [...document.querySelectorAll('time')].filter(e => e.getClientRects().length && getComputedStyle(e).visibility === 'visible').map(e => e.innerText.trim())};
                     }""")
+                date_only_evidence = None
+                if date_only:
+                    if publisher != "vetogate.com":
+                        return {"ok":False,"reason":"publisher_not_approved"}
+                    date_only_evidence=page.evaluate("""() => {
+                        const meta=[...document.querySelectorAll('meta[property="article:published_time"]')].map(e=>e.content);
+                        const canonical=[...document.querySelectorAll('link[rel="canonical"]')].map(e=>e.href);
+                        const og_urls=[...document.querySelectorAll('meta[property="og:url"]')].map(e=>e.content);
+                        const ld=[];
+                        for (const el of document.querySelectorAll('script[type="application/ld+json"]')) {
+                            try {
+                                const x=JSON.parse(el.textContent);
+                                if (x && x['@type']==='NewsArticle' && x.mainEntityOfPage &&
+                                    x.mainEntityOfPage['@id']===location.href) ld.push(x.datePublished || '');
+                            } catch (_) {}
+                        }
+                        return {meta,canonical,og_urls,ld};
+                    }""")
+                    if page.url!=url or not original_headline_matches(original_heading,headline.inner_text(timeout=4000)):
+                        return {"ok":False,"reason":"source_identity_mismatch"}
                 return {**accepted, "actual_url": page.url,
                         "title": title[:600], "original_headline": original_heading,
                         "heading_basis":heading_basis,
                         "publication_date_evidence": date_evidence,
+                        **({"date_only_evidence":date_only_evidence} if date_only else {}),
                         "http_status": response.status}
             finally:
                 browser.close()

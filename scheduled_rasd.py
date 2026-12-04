@@ -1161,7 +1161,24 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                         doc, output, target_day=date.fromisoformat(day))
                 except Exception:
                     official_status, official_count = "HOLD_BASE_REPORT_PRESERVED", 0
-            reservation = ledger.reserve(rollup_key, recipient)
+            date_only_status, date_only_rows = "NOT_ENABLED", []
+            if (mode in ("rollup","rollup_recovery") and
+                    config.get("daily_date_only_press_enabled") is True):
+                from daily_date_only_press import ACTIVATION, collect, append_section
+                if date.fromisoformat(day) >= ACTIVATION:
+                    try:
+                        date_only_rows,date_only_status=collect(
+                            config,state,output,date.fromisoformat(day),now)
+                        doc=append_section(doc,output,date_only_rows,date_only_status,
+                                           date.fromisoformat(day))
+                    except Exception:
+                        date_only_rows=[]
+                        date_only_status="HOLD_BASE_REPORT_PRESERVED"
+            if date_only_rows:
+                from daily_date_only_press import reserve_daily
+                reservation=reserve_daily(ledger,rollup_key,recipient,date_only_rows)
+            else:
+                reservation = ledger.reserve(rollup_key, recipient)
             if reservation != "reserved":
                 return {"status": "rollup_not_reserved", "smtp_accepted": False}
             status_notice = no_news or (not no_news and photo_hold)
@@ -1200,8 +1217,22 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                         "القسم الرسمي للوزارة معلق (HOLD)؛ "
                         "لم يكتمل التحقق، ولا تُحتسب بيانات غير موثقة.\n")
                 mail_args["body_text"] = description
+            if date_only_rows:
+                mail_args["subject"] += " [قسم أخبار إضافية]"
+                mail_args["body_text"] = (mail_args.get("body_text") or
+                    "التقرير الصحفي المجمع مرفق في ملف Word.\n") + (
+                    "يتضمن قسمًا مستقلًا لأخبار موثقة بيوم النشر دون ساعة مؤكدة: "
+                    +str(len(date_only_rows))+" خبرًا. لا تدخل هذه الأخبار في عدد التنبيهات السابقة.\n")
+            elif date_only_status=="HOLD_BASE_REPORT_PRESERVED":
+                mail_args["body_text"]=(mail_args.get("body_text") or
+                    "التقرير الصحفي المجمع مرفق في ملف Word.\n")+(
+                    "تعذر استكمال قسم الأخبار ذات الساعة غير المؤكدة؛ حُفظ التقرير الأساسي.\n")
             receipt = send_one_word(doc, **mail_args)
-            ledger.mark_smtp_accepted(rollup_key, receipt)
+            if date_only_rows:
+                from daily_date_only_press import accept_daily
+                accept_daily(ledger,rollup_key,date_only_rows,receipt)
+            else:
+                ledger.mark_smtp_accepted(rollup_key, receipt)
             return {
                 "status": (
                     "daily_no_verified_news_status_smtp_accepted_unconfirmed_inbox"
@@ -1211,6 +1242,9 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 "items": len(stories),
                 "official_section_status": official_status,
                 "official_section_items": official_count,
+                **({"date_only_section_status":date_only_status,
+                    "date_only_section_items":len(date_only_rows)}
+                   if date_only_status!="NOT_ENABLED" else {}),
                 "is_explicit_zero_accepted_news_notice": no_news,
                 "is_explicit_image_capture_hold_notice": (
                     not no_news and photo_hold),
