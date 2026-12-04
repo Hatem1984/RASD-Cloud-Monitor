@@ -23,6 +23,25 @@ class PressAudit(unittest.TestCase):
         self.assertEqual(r["unmonitored_publisher_ids"],["youm7"])
         self.assertFalse(r["email_sent"])
         self.assertNotIn("Ministry of Planning news",str(r))
+    def test_daily_only_is_not_unmonitored_but_not_interval_rss(self):
+        def configured():
+            cfg, hosts = loader()
+            cfg.update(daily_date_only_press_enabled=True,
+                       daily_date_only_youm7_enabled=True)
+            return cfg, hosts
+        r=audit(NOW,loader=configured,reader=lambda _:xml(("https://youm7.com","Ministry of Planning news")))
+        self.assertEqual(r["unmonitored_publisher_ids"],[])
+        self.assertEqual(r["not_in_interval_rss_publisher_ids"],["youm7"])
+        self.assertEqual(r["date_only_daily_publisher_ids_observed"],["youm7"])
+    def test_disabled_daily_path_does_not_hide_gap(self):
+        def configured():
+            cfg, hosts = loader()
+            cfg.update(daily_date_only_press_enabled=False,
+                       daily_date_only_youm7_enabled=True)
+            return cfg, hosts
+        r=audit(NOW,loader=configured,reader=lambda _:xml(("https://youm7.com","Ministry of Planning news")))
+        self.assertEqual(r["unmonitored_publisher_ids"],["youm7"])
+        self.assertEqual(r["date_only_daily_publisher_ids_observed"],[])
     def test_refusal_stops_all_further_queries(self):
         calls=[]
         def read(url):
