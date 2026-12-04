@@ -99,6 +99,11 @@ def audit(now, *, loader=profile, reader=fetch):
     cfg,hosts=loader()
     terms=[cfg["keywords"][i] for i in TERMS_INDICES]
     active={x["id"] for x in cfg["feeds"]}
+    daily_only=set()
+    if cfg.get("daily_date_only_press_enabled") is True:
+        daily_only.add("vetogate")
+        if cfg.get("daily_date_only_youm7_enabled") is True:
+            daily_only.add("youm7")
     results=[]
     unique={}
     for term in terms:
@@ -120,7 +125,9 @@ def audit(now, *, loader=profile, reader=fetch):
             "query_count":len(results),"queries":results,
             "registered_press_hints":len(unique),
             "registered_publishers_observed":len(counts),
-            "unmonitored_publisher_ids":sorted(set(counts)-active),
+            "unmonitored_publisher_ids":sorted(set(counts)-active-daily_only),
+            "not_in_interval_rss_publisher_ids":sorted(set(counts)-active),
+            "date_only_daily_publisher_ids_observed":sorted(set(counts)&daily_only),
             "counts_by_registered_publisher":dict(sorted(counts.items())),
             "source_activation":False,"email_sent":False,
             "report_created":False,"index_dates_are_not_publication_proof":True}
