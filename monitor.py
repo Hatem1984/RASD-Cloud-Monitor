@@ -307,6 +307,51 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
     return eligible, matched
 
 
+def recover_hapi_titled_items(data, feed, keywords, now, recent_hours):
+    """Recover only independently valid items from a structurally valid Hapi RSS.
+
+    An untitled original entry is quarantined, never repaired or reported.
+    The source MUST remain failed/PARTIAL; strict parse_rss remains unchanged.
+    Reject malformed XML, unsafe URLs, ambiguous dates or duplicate identities.
+    """
+    if (feed.get("id") != "hapi"
+            or feed.get("url") != "https://hapijournal.com/feed/"
+            or set(feed.get("allowed_article_hosts", [])) !=
+                {"hapijournal.com", "www.hapijournal.com"}
+            or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper()):
+        raise ValueError("rss_original_item_identity_unverifiable")
+    root = ET.fromstring(data)
+    channel = root.find("channel")
+    if root.tag != "rss" or channel is None:
+        raise ValueError("rss_channel_unverifiable")
+    seen = set()
+    quarantined = []
+    for node in channel.findall("item"):
+        url = (node.findtext("link") or "").strip()
+        if not is_publisher_link(url, feed["allowed_article_hosts"]):
+            raise ValueError("rss_original_item_identity_unverifiable")
+        key = canonical_url(url)
+        if key in seen:
+            raise ValueError("rss_original_duplicate_conflict")
+        seen.add(key)
+        dated = _publisher_timestamp(node)
+        if dated is None:
+            raise ValueError("rss_original_item_date_unverifiable")
+        if dated[0].astimezone(timezone.utc) > now + timedelta(minutes=30):
+            raise ValueError("rss_original_item_future_date")
+        if not (node.findtext("title") or "").strip():
+            quarantined.append(node)
+    if not quarantined or len(quarantined) == len(seen):
+        raise ValueError("rss_original_item_identity_unverifiable")
+    # Temporary in-memory subset only. No repair of publisher XML or title.
+    for node in quarantined:
+        channel.remove(node)
+    count, rows = parse_rss(ET.tostring(root, encoding="utf-8"), feed,
+                           keywords, now, recent_hours,
+                           require_complete_items=True)
+    return count, rows, len(quarantined)
+
+
 def read_feed(url: str, size_limit: int) -> bytes:
     """Hardcoded, reviewed domain: never follow redirects or read unlimited content."""
     if url not in APPROVED_FEED_URLS:
@@ -371,6 +416,30 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                 # propagate server body, URL parameters or exception text.
                 record["error"] = type(exc).__name__
                 record["error_code"] = safe_source_failure_code(exc)
+                if (require_complete_items and isinstance(data, bytes)
+                        and record["error_code"] == "rss_original_item_identity_unverifiable"
+                        and feed.get("id") == "hapi"):
+                    try:
+                        count, matches, quarantined = recover_hapi_titled_items(
+                            data, feed, config["keywords"], checked,
+                            config["recent_hours"])
+                    except (ValueError, ET.ParseError):
+                        pass  # Keep original failure; no partial salvage.
+                    else:
+                        # Source remains failed. Downstream PARTIAL reporting
+                        # can use individually validated stories, never the
+                        # untitled entry, and still requires original screenshots.
+                        record.update(verified_links=count,
+                                      headline_matches=len(matches),
+                                      description_matches=sum(
+                                          x.get("match_origin") == "publisher_description"
+                                          for x in matches),
+                                      quarantined_untitled_items=quarantined)
+                        for entry in matches:
+                            if entry["id"] not in ids:
+                                discovered.append(entry)
+                                ids.add(entry["id"])
+                        break
                 if isinstance(exc, ET.ParseError) and isinstance(data, bytes):
                     # Numeric Expat error code/position and two-read digest
                     # equality are safe diagnostics. NEVER include raw XML,
