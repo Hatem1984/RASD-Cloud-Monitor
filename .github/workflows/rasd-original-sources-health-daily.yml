@@ -53,6 +53,8 @@ jobs:
           path: source-health-redacted.json
           retention-days: 14
           if-no-files-found: error
+      - name: Discover registered press coverage gaps (index hints only, NO SEND)
+        run: python -B press_search_hints.py
       - name: Fail closed on upstream source degradation
         if: steps.source_health.outputs.source_health_exit != '0'
         run: |
