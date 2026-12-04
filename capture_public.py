@@ -15,6 +15,7 @@ APPROVED_PUBLISHERS = {
     "gomhuriaonline.com": frozenset({"almessa.gomhuriaonline.com"}),
     "elbalad.news": frozenset({"www.elbalad.news"}),
     "vetogate.com": frozenset({"www.vetogate.com"}),
+    "youm7.com": frozenset({"www.youm7.com"}),
     "dailynewsegypt.com": frozenset({"dailynewsegypt.com", "www.dailynewsegypt.com"}),
     "egyptindependent.com": frozenset({"www.egyptindependent.com"}),
     "egyptianstreets.com": frozenset({"egyptianstreets.com"}),
@@ -379,6 +380,15 @@ def capture_verified_original_frame(page, publisher: str, destination: Path,
 def capture_publisher(url: str, publisher: str, destination: Path,
                       timeout_ms: int = 26000, *, date_only=False) -> dict:
     """Capture only a publicly published article within an approved publisher."""
+    if publisher=="youm7.com":
+        if not date_only:
+            return {"ok":False,"reason":"publisher_not_approved"}
+        from youm7_original_listing import original_url
+        try:
+            if original_url(url)!=url:
+                raise ValueError("noncanonical")
+        except ValueError:
+            return {"ok":False,"reason":"publisher_not_approved"}
     if not allowed_url(url, publisher):
         return {"ok": False, "reason": "publisher_not_approved"}
     destination = Path(destination)
@@ -483,7 +493,7 @@ def capture_publisher(url: str, publisher: str, destination: Path,
                     }""")
                 date_only_evidence = None
                 if date_only:
-                    if publisher != "vetogate.com":
+                    if publisher not in {"vetogate.com","youm7.com"}:
                         return {"ok":False,"reason":"publisher_not_approved"}
                     date_only_evidence=page.evaluate("""() => {
                         const meta=[...document.querySelectorAll('meta[property="article:published_time"]')].map(e=>e.content);
@@ -494,7 +504,7 @@ def capture_publisher(url: str, publisher: str, destination: Path,
                             try {
                                 const x=JSON.parse(el.textContent);
                                 if (x && x['@type']==='NewsArticle' && x.mainEntityOfPage &&
-                                    x.mainEntityOfPage['@id']===location.href) ld.push(x.datePublished || '');
+                                    new URL(x.mainEntityOfPage['@id'],location.href).href===location.href) ld.push(x.datePublished || '');
                             } catch (_) {}
                         }
                         return {meta,canonical,og_urls,ld};

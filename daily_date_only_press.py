@@ -1,6 +1,6 @@
 """Date-only verified original press, separate daily appendix. No transport.
 
-Only exact reviewed Veto RSS and article URLs. Never assign an invented time.
+Only reviewed Veto RSS and Youm7 first-party section/article URLs. Never assign an invented time.
 Publisher metadata is read from the SAME page that produced original proof.
 """
 from __future__ import annotations
@@ -27,10 +27,19 @@ MAX_WORD_BYTES=8_000_000
 
 def original_url(url):
     p=urlsplit(url)
+    if p.netloc=="www.youm7.com":
+        from youm7_original_listing import original_url as youm7_url
+        return youm7_url(url)
     if (p.scheme!="https" or p.netloc!=HOST or p.query or p.fragment
             or not re.fullmatch(r"/[0-9]{5,10}",p.path)):
         raise ValueError("date_only_original_identity_hold")
     return url
+
+def publisher_of(url):
+    return "youm7.com" if urlsplit(url).netloc=="www.youm7.com" else "vetogate.com"
+
+def source_of(url):
+    return "اليوم السابع" if publisher_of(url)=="youm7.com" else "فيتو"
 
 def verified_day(evidence, url):
     """Require two explicit original publication fields, same Cairo day.
@@ -38,7 +47,7 @@ def verified_day(evidence, url):
     """
     if not isinstance(evidence,dict):
         raise ValueError("date_only_evidence_missing")
-    if set(evidence.get("canonical",[]))!={url} or set(evidence.get("og_urls",[]))!={url}:
+    if {original_url(x) for x in evidence.get("canonical",[])}!={url} or {original_url(x) for x in evidence.get("og_urls",[])}!={url}:
         raise ValueError("date_only_original_identity_hold")
     meta=evidence.get("meta",[])
     ld=evidence.get("ld",[])
@@ -65,6 +74,7 @@ def rss_candidates(raw, keywords):
     seen={}
     for n in root.findall("./channel/item"):
         url=original_url((n.findtext("link") or "").strip())
+        if publisher_of(url)!="vetogate.com":raise ValueError("date_only_rss_publisher_hold")
         title=" ".join((n.findtext("title") or "").split())
         if not title:
             raise ValueError("date_only_missing_title")
@@ -90,38 +100,55 @@ def validate_capture(url, title, result, path, target, now, *, preview=False):
     if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=sha:
         raise ValueError("date_only_image_hold")
     return {"id":article_id(url),"url":url,"headline":headline,
-            "source":"فيتو","published_date_cairo":day.isoformat(),
+            "source":source_of(url),"published_date_cairo":day.isoformat(),
             "publication_time_status":"UNVERIFIED_HOUR",
             "image_path":str(path),"sha256":sha}
 
-def collect(config,state,output,target,now,*,fetch=read_feed,capture=capture_publisher):
+def collect(config,state,output,target,now,*,fetch=read_feed,capture=capture_publisher,youm7_discover=None):
     if target<ACTIVATION:
         return [],"NOT_ACTIVE"
     if target!=now.astimezone(CAIRO).date():
         return [],"HOLD_TARGET_DAY"
+    held=0
     try:
         candidates=rss_candidates(fetch(FEED,config["max_feed_bytes"]),config["keywords"])
     except Exception:
-        return [],"HOLD_SOURCE"
+        candidates={};held+=1
+    if config.get("daily_date_only_youm7_enabled") is True:
+        from youm7_original_listing import discover
+        try:
+            more,failed=(youm7_discover or discover)(config["keywords"],target)
+            candidates.update(more);held+=failed
+        except Exception:
+            held+=1
     entries=state["entries"]
     deadline=monotonic()+120
     candidates={u:t for u,t in candidates.items() if article_id(u) not in entries}
     if len(candidates)>MAX_CANDIDATES:
-        return [],"HOLD_CAPACITY"
-    selected=[];held=0
-    for i,(url,title) in enumerate(candidates.items()):
+        held+=len(candidates)-MAX_CANDIDATES
+    selected=[];blocked=set()
+    # Interleave the two publishers before the bounded overall cap.
+    lanes=[[x for x in candidates.items() if publisher_of(x[0])==host]
+           for host in ("vetogate.com","youm7.com")]
+    from itertools import zip_longest
+    ordered=[x for pair in zip_longest(*lanes) for x in pair if x is not None]
+    for i,(url,title) in enumerate(ordered[:MAX_CANDIDATES]):
+        publisher=publisher_of(url)
+        if publisher in blocked:
+            held+=1
+            continue
         if monotonic()>=deadline:
             held+=1
             break
-        path=output/f"date-only-veto-{i}.jpg"
+        path=output/f"date-only-press-{i}.jpg"
         result={}
         try:
-            result=capture(url,"vetogate.com",path,date_only=True)
+            result=capture(url,publisher,path,date_only=True)
             row=validate_capture(url,title,result,path,target,now)
             if not _ministry_term_present(row["headline"],config["keywords"]):
                 raise ValueError("date_only_topic_hold")
             prior=[v.get("news",{}) for v in entries.values() if isinstance(v,dict) and v.get("status") in {"reserved","smtp_accepted","hold"}]
-            if any(isinstance(x,dict) and x.get("source") in {"Veto native news RSS","فيتو"} and x.get("headline")==row["headline"] and (x.get("published_date_cairo") or str(x.get("published_at_cairo",""))[:10])==row["published_date_cairo"] for x in [*prior,*selected]):
+            if any(isinstance(x,dict) and x.get("source") in ({"Veto native news RSS","فيتو"} if publisher=="vetogate.com" else {"اليوم السابع"}) and x.get("headline")==row["headline"] and (x.get("published_date_cairo") or str(x.get("published_at_cairo",""))[:10])==row["published_date_cairo"] for x in [*prior,*selected]):
                 continue
             selected.append(row)
         except Exception:
@@ -129,7 +156,7 @@ def collect(config,state,output,target,now,*,fetch=read_feed,capture=capture_pub
             # Never continue hitting a refused/rate-limited publisher.
             if result.get("reason") in {
                 "publisher_access_refused","publisher_rate_limited"}:
-                break
+                blocked.add(publisher)
     return selected, "PARTIAL" if held else ("VERIFIED" if selected else "NO_MATCH_OBSERVED")
 
 def append_section(base,output,rows,status,target):
@@ -147,7 +174,7 @@ def append_section(base,output,rows,status,target):
     doc.add_page_break()
     p=doc.add_paragraph();_rtl(p);_run(p,"أخبار موثقة بيوم النشر — ساعة النشر غير مؤكدة",size=18,bold=True)
     p=doc.add_paragraph();_rtl(p);_run(p,"قسم إضافي مستقل عن حصيلة التنبيهات السابقة؛ يشمل يوم التقرير واليوم السابق عند توفر الدليل. لا يثبت مطابقة نافذة الساعة 22:00 أو شمول جميع الأخبار. لا تُحتسب ساعة نشر افتراضية.",size=10)
-    p=doc.add_paragraph();_rtl(p);_run(p,"فيتو — عدد الأخبار الجديدة الموثقة في هذا القسم: "+str(len(rows))+" | حالة الفحص: "+({"VERIFIED":"تم التحقق من المواد المعروضة","NO_MATCH_OBSERVED":"لم تُرصد مواد مطابقة في الموجز المتاح","PARTIAL":"تغطية جزئية"}.get(status,"التحقق معلق")),bold=True)
+    p=doc.add_paragraph();_rtl(p);_run(p,"عدد الأخبار الجديدة الموثقة في هذا القسم (فيتو واليوم السابع): "+str(len(rows))+" | حالة الفحص: "+({"VERIFIED":"تم التحقق من المواد المعروضة","NO_MATCH_OBSERVED":"لم تُرصد مواد مطابقة في الصفحات والموجزات المتاحة","PARTIAL":"تغطية جزئية"}.get(status,"التحقق معلق")),bold=True)
     for i,row in enumerate(rows):
         if i:doc.add_page_break()
         p=doc.add_paragraph();_rtl(p);_run(p,row["headline"],size=13,bold=True)
@@ -166,7 +193,7 @@ def append_section(base,output,rows,status,target):
 
 def valid_row(r):
     if (original_url(r["url"])!=r["url"] or r["id"]!=article_id(r["url"])
-            or r["source"]!="فيتو" or not r["headline"]
+            or r["source"]!=source_of(r["url"]) or not r["headline"]
             or r["publication_time_status"]!="UNVERIFIED_HOUR"
             or date.fromisoformat(r["published_date_cairo"])<ACTIVATION):
         raise ValueError("date_only_row_invalid")
