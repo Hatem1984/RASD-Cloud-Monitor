@@ -157,5 +157,6 @@
   "recent_hours": 72,
   "alborsa_listing_activation_utc": "2026-11-26T16:15:00Z",
   "almasry_supplement_activation_utc": "2026-12-04T16:32:00Z",
-  "daily_date_only_press_enabled": true
+  "daily_date_only_press_enabled": true,
+  "daily_date_only_youm7_enabled": true
 }
