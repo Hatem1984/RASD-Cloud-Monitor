@@ -29,6 +29,7 @@ class ZeroNewsDailyStatus(unittest.TestCase):
             rasd.DAILY_CRON,datetime(2026,10,22,20,0,tzinfo=timezone.utc)),
             "skip")
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_no_verified_news_delivers_honest_word_once_no_fake_photos(self):
         ledger=MagicMock()
         ledger.read.return_value=({"entries":{}},"sha-initial")

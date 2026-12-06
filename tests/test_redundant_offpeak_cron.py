@@ -28,6 +28,7 @@ class RedundantOffpeakCron(unittest.TestCase):
             self.assertEqual(worker.scheduled_phase(worker.HALF_HOUR_CRON, t),
                              "interval")
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_2207_recovers_today_word_when_standard_daily_tick_is_missing(self):
         now = datetime(2026, 10, 24, 19, 7, tzinfo=timezone.utc)
         self.assertEqual(worker.scheduled_phase(worker.HALF_HOUR_CRON, now),

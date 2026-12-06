@@ -70,6 +70,7 @@ class OfficialSectionTests(unittest.TestCase):
         self.assertIn("No previously accepted newsroom items",Document(path).paragraphs[0].text)
 
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_daily_scheduler_single_reservation_and_send_with_official_section(self):
         state={"entries":{}}
         ledger=MagicMock()
@@ -113,6 +114,7 @@ class OfficialSectionTests(unittest.TestCase):
         ledger.reserve.assert_called_once()
         ledger.mark_smtp_accepted.assert_called_once()
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_daily_zero_with_official_hold_body_is_arabic_and_discloses_hold(self):
         for status, phrase in [
             ("HOLD_BASE_REPORT_PRESERVED", "حُفظ التقرير الصحفي الأساسي"),

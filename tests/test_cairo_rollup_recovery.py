@@ -18,6 +18,7 @@ class DailyCatchUp(unittest.TestCase):
         self._scheduled_env.start()
         self.addCleanup(self._scheduled_env.stop)
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def check_recovery(self, clock, expected_day):
         ledger = MagicMock()
         ledger.read.return_value = ({"entries": {}}, "sha")

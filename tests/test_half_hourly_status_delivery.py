@@ -34,6 +34,7 @@ class HalfHourlyWordStatus(unittest.TestCase):
             window=self.window, start=self.start, now=self.now,
             output=Path(self.dir.name))
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_true_empty_slot_sends_one_status_word_with_no_images(self):
         with patch.object(rasd, "send_one_word",
                           return_value="<rasd-test@gmail.com>") as send:
@@ -58,6 +59,13 @@ class HalfHourlyWordStatus(unittest.TestCase):
         self.ledger.mark_smtp_accepted.assert_called_once_with(
             expected, "<rasd-test@gmail.com>")
 
+    def test_pdf_failure_prevents_reservation_and_transport(self):
+        with patch.object(rasd, "prepare_report_pair", side_effect=RuntimeError("report_pdf_integrity_hold")), patch.object(rasd, "send_one_word") as send:
+            with self.assertRaisesRegex(RuntimeError, "report_pdf_integrity_hold"):
+                self.call()
+            self.ledger.reserve.assert_not_called()
+            send.assert_not_called()
+
     def test_two_backup_schedulers_cannot_repeat_reserved_slot(self):
         key = rasd.digest_key("interval-status:" + self.window)
         with patch.object(rasd, "send_one_word") as send:
@@ -75,6 +83,7 @@ class HalfHourlyWordStatus(unittest.TestCase):
         send.assert_not_called()
         self.ledger.reserve.assert_not_called()
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_degraded_source_explicitly_labelled_as_partial(self):
         health = [
             {"feed_id": "hapi", "status": "ok", "verified_links": 10},
@@ -97,6 +106,7 @@ class HalfHourlyWordStatus(unittest.TestCase):
         send.assert_not_called()
         self.ledger.reserve.assert_not_called()
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_publisher_photo_hold_sends_status_not_unauthenticated_news(self):
         with patch.object(rasd, "send_one_word",
                           return_value="<rasd-test@gmail.com>") as send:
