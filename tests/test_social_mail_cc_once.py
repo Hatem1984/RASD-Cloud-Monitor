@@ -86,6 +86,7 @@ class SocialMailOnlyTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "approval_or_cc_hold"):
                     target.require_manual_send_context(tampered)
 
+    @patch('report_pdf.render_report_pdf', new=lambda word: b'%PDF-fixture')
     def test_single_cas_then_smtp_then_receipt_and_duplicate_holds(self):
         state = {"schema_version": 2, "entries": {},
                  "approved_recipient_sha256": "a" * 64}
