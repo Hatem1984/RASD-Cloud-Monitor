@@ -93,15 +93,12 @@ def build_digest_message(report: dict, date: str, key: str,
         f"اليوم بتوقيت القاهرة: {date}\n"
         f"حالة تغطية المصادر: {report['coverage']}\n"
         f"العناوين المطابقة: {report['articles']}\n\n"
-        "المرفق الوحيد Word بصور موثقة من صفحات الناشرين. "
+        "المرفقان Word وPDF بصور موثقة من صفحات الناشرين. "
         "خلو التقرير من الأخبار لا يثبت خلو الإنترنت من أخبار الوزارة.\n"
         "تأكيد SMTP لا يعني التحقق من وصول الرسالة لصندوق الوارد.\n"
     )
-    msg.add_attachment(
-        word, maintype="application",
-        subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename=f"RASD-Daily-{date}.docx",
-    )
+    from report_pdf import attach_report_pair
+    attach_report_pair(msg, word, f"RASD-Daily-{date}.docx")
     return msg
 
 
