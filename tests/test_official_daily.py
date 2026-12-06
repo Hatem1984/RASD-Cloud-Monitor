@@ -72,6 +72,7 @@ class OfficialDailySecurity(unittest.TestCase):
                 worker.require_official_scheduled_send(
                     datetime(2026, 10, 23, 19, tzinfo=timezone.utc))
 
+    @patch("report_pdf.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_owner_visual_correction_requires_single_day_and_distinct_cas_key(self):
         env = self.trusted_env()
         env.update({
@@ -154,6 +155,7 @@ class OfficialDailySecurity(unittest.TestCase):
         self.assertEqual(result["count"], 1)
         self.assertEqual(result["source_scope"], "official_ministry_not_newsroom")
 
+    @patch("report_pdf.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_private_reservation_occurs_before_exactly_one_smtp(self):
         env = self.trusted_env()
         ledger = MagicMock()
@@ -180,6 +182,7 @@ class OfficialDailySecurity(unittest.TestCase):
         self.assertTrue(result["smtp_accepted"])
         self.assertIn("نشـرة".replace("ـ", ""), mail.call_args.kwargs["subject"].replace("ـ", ""))
 
+    @patch("report_pdf.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_duplicate_private_state_blocks_smtp_even_if_word_ready(self):
         env = self.trusted_env()
         ledger = MagicMock()

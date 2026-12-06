@@ -30,6 +30,7 @@ class ProductionNightlyOneWord(unittest.TestCase):
             "publisher_excerpt": "خبر منشور",
         }]
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_daily_uses_sent_word_snapshots_and_one_smtp_receipt(self):
         ledger=MagicMock()
         state={"entries":{}}

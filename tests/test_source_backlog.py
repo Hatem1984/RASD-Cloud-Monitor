@@ -7,6 +7,7 @@ from unittest.mock import MagicMock,patch
 import scheduled_rasd as worker
 
 class SafeNewsBacklog(unittest.TestCase):
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_oldest_fifteen_first_remaining_two_wait_for_next_scan(self):
         articles=[{
             "id":f"{i+1:024x}",
