@@ -25,6 +25,7 @@ from daily_report import CAIRO, cairo_display_time, render_docx
 from delivery_bridge import PrivateGitHubLedger, now_iso, reserve_entry
 from monitor import SOURCE_FAILURE_CODES, article_id, inspect
 from gate11_runner import candidate_from_feed
+from report_pdf import attach_report_pair, prepare_report_pair
 
 EXPECTED_WORKFLOW = (
     "Hatem1984/RASD-Cloud-Monitor/.github/workflows/"
@@ -594,7 +595,8 @@ def reserve_stories(ledger: PrivateGitHubLedger, stories: list[dict],
 
 
 def send_one_word(word: Path, *, sender: str, recipient: str, password: str,
-                  subject: str, key: str, body_text: str | None = None) -> str:
+                  subject: str, key: str, body_text: str | None = None,
+                  prepared_pair: tuple[bytes, bytes] | None = None) -> str:
     if sender == recipient or not re.fullmatch(r"[0-9a-f]{24}", key):
         raise ValueError("invalid_transport_identity")
     copy = approved_report_copy(sender, recipient)
@@ -611,8 +613,7 @@ def send_one_word(word: Path, *, sender: str, recipient: str, password: str,
         "تقرير رصد للمتابعة والتحليل. المرفق Word يحوي لقطات شاشة"
         " لصفحات الأخبار الأصلية، وعناوينها وتواريخها وروابطها.\n")
         + "\nنسخة PDF مطابقة مرفقة للقراءة على الهاتف.\n")
-    from report_pdf import attach_report_pair
-    attach_report_pair(msg, word.read_bytes(), word.name)
+    attach_report_pair(msg, word.read_bytes(), word.name, prepared_pair=prepared_pair)
     # NEVER retry after an uncertain SMTP exception; private reservation stays HOLD.
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=25,
@@ -821,13 +822,14 @@ def send_empty_interval_status(*, ledger: PrivateGitHubLedger,
     if key in state["entries"]:
         return {"status": "interval_status_already_reserved_or_sent",
                 "smtp_accepted": False}
+    prepared_pair = prepare_report_pair(doc)
     reservation = ledger.reserve(key, recipient)
     if reservation != "reserved":
         return {"status": "interval_status_not_reserved",
                 "smtp_accepted": False}
     receipt = send_one_word(
         doc, sender=sender, recipient=recipient, password=password,
-        subject=title, key=key,
+        subject=title, key=key, prepared_pair=prepared_pair,
         body_text=("نشرة الحالة النصف ساعية مرفقة في Word."
                    + (" بعض المواد المطابقة معلّقة لعدم توافر صور ناشرين أصلية؛"
                       " لا تُعد أخبارًا مُسلّمة." if pending else
@@ -1011,11 +1013,13 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                     held_items=held_items)
             # Only successfully captured/embedded originals enter private CAS.
             # Blocked items remain unsent, so later scheduled scans can retry.
+            prepared_pair = prepare_report_pair(doc)
             reserve_stories(ledger, delivered, day)
             message_key = digest_key("interval:" + window + ":" + ",".join(x["id"] for x in delivered))
             subject = title + (" [تغطية جزئية/متأخرة]" if limited or waiting else "")
             receipt = send_one_word(doc, sender=sender, recipient=recipient,
-                                    password=password, subject=subject, key=message_key)
+                                    password=password, subject=subject, key=message_key,
+                                    prepared_pair=prepared_pair)
             # SMTP accepts exactly one Word message containing N stories.
             # Persist all N receipts together in ONE private CAS commit, not
             # N separate writes that can leave a half-accepted daily rollup.
@@ -1172,6 +1176,7 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                     except Exception:
                         date_only_rows=[]
                         date_only_status="HOLD_BASE_REPORT_PRESERVED"
+            prepared_pair = prepare_report_pair(doc)
             if date_only_rows:
                 from daily_date_only_press import reserve_daily
                 reservation=reserve_daily(ledger,rollup_key,recipient,date_only_rows)
@@ -1225,7 +1230,7 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 mail_args["body_text"]=(mail_args.get("body_text") or
                     "التقرير الصحفي المجمع مرفق في ملف Word.\n")+(
                     "تعذر استكمال قسم الأخبار ذات الساعة غير المؤكدة؛ حُفظ التقرير الأساسي.\n")
-            receipt = send_one_word(doc, **mail_args)
+            receipt = send_one_word(doc, prepared_pair=prepared_pair, **mail_args)
             if date_only_rows:
                 from daily_date_only_press import accept_daily
                 accept_daily(ledger,rollup_key,date_only_rows,receipt)

@@ -177,11 +177,13 @@ def run(*, mode: str, now: datetime | None = None,
         return {**baseline, "status": "HOLD_TEST_ALREADY_RESERVED_OR_SENT",
                 "smtp_accepted": False, "private_cas_mutated": False}
     reserved["entries"][TEST_KEY]["kind"] = "social_transport_test_only"
+    from report_pdf import prepare_report_pair
+    prepared_pair = prepare_report_pair(report)
     ledger.write(reserved, sha)
     receipt = transport(
         report, sender=sender, recipient=primary, password=password,
         subject="رصد | اختبار إرسال تقرير السوشيال | حالة وصول بدون أخبار موثقة",
-        key=TEST_KEY,
+        key=TEST_KEY, prepared_pair=prepared_pair,
         body_text=(
             "هذه رسالة اختبار واحدة أنشأها نظام رصد تلقائيًا. "
             "المرفق تقرير حالة السوشيال غير المعتمد، دون منشورات موثقة. "

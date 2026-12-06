@@ -65,9 +65,24 @@ def render_report_pdf(word: bytes) -> bytes:
         raise RuntimeError("report_pdf_integrity_hold") from None
 
 
-def attach_report_pair(message, word: bytes, filename: str) -> None:
+def prepare_report_pair(path: Path) -> tuple[bytes, bytes]:
+    """Complete conversion before any durable delivery reservation."""
+    try:
+        word = path.read_bytes()
+    except OSError:
+        raise RuntimeError("report_pdf_integrity_hold") from None
+    return word, render_report_pdf(word)
+
+
+def attach_report_pair(message, word: bytes, filename: str,
+                       *, prepared_pair: tuple[bytes, bytes] | None = None) -> None:
     """One message, exact original Word and its validated PDF derivative."""
-    pdf = render_report_pdf(word)
+    if prepared_pair is None:
+        pdf = render_report_pdf(word)
+    else:
+        original, pdf = prepared_pair
+        if original != word or not pdf.startswith(b"%PDF-") or len(word) + len(pdf) > MAX_PAIR_BYTES:
+            raise RuntimeError("report_pdf_integrity_hold")
     message.add_attachment(word, maintype="application",
                            subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
                            filename=filename)
