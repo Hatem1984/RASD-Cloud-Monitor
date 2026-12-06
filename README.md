@@ -26,7 +26,7 @@
 
 **Gate 27 (17 October 2026): screenshot-to-Word evidence integrity hardening.** Final Word acceptance now verifies every embedded JPEG drawing against its independently captured publisher-page SHA-256, rejects orphan, altered, missing, and repeated picture substitutions, and removes stale same-day scratch output on HOLD. Hosted full baseline security/read-only public RSS CI passed: [Actions run 39069309452](https://github.com/Hatem1984/RASD-Cloud-Monitor/actions/runs/39069309452); 175 offline tests, one dependency-conditional skip. **This does NOT enable Gmail, private archive, source-wide production approval, or a scheduler.** See [Gate 27 acceptance](GATE27_WORD_EVIDENCE_INTEGRITY.md).
 
-**Current product decision — 14 October 2026: WORD (.docx) ONLY.** No PDF generation, PDF attachment or PDF report artifacts in active RASD workflows. A final report is valid only when EVERY included article has an original-publisher-page screenshot embedded in its Word document and all reviewed feeds are healthy. If not, the strict report stays `HOLD` (no final DOCX). A text-only RSS Word preview remains available but is explicitly labelled **مسودة** and is NOT a final report.
+**Current product decision — 6 December 2026 (pending release): Word + PDF for report email. Existing preview and private proof workflows retain their original artifact contract. PDF is derived privately from the exact verified Word, and render failure holds delivery before reservation. No public PDF report artifacts or scheduling/recipient changes.
 
 **Cloud-only:** GitHub-hosted workers do not depend on the owner's laptop. APK/EXE and long-running server architecture are planned, not yet deployed. No live Gmail or automatic schedules authorized.
 

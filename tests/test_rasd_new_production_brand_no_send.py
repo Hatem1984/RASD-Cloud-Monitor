@@ -6,6 +6,7 @@ helpers. Never send, read secrets, or modify receipt/CAS state.
 """
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from digest_mailer import build_digest_message
 
@@ -25,6 +26,7 @@ class NewRASDIdentityNoSend(unittest.TestCase):
         self.assertIn("رصد | تقرير حالة المتابعة: لا أخبار", scheduled)
         self.assertIn("رصد | تقرير حالة: أخبار مُرسلة", scheduled)
 
+    @patch('report_pdf.render_report_pdf', new=lambda word: b'%PDF-fixture')
     def test_manual_gmail_message_subject_and_body_use_only_rasd(self):
         report = {
             "email_sent": False, "scheduler_enabled": False,
@@ -41,7 +43,8 @@ class NewRASDIdentityNoSend(unittest.TestCase):
             preferencelist=("plain",)).get_content())
         self.assertEqual(msg["To"], "fixture@gmail.com")
         self.assertEqual(msg["X-RASD-Digest-ID"], "a"*24)
-        self.assertEqual(len(list(msg.iter_attachments())), 1)
+        self.assertEqual(len(list(msg.iter_attachments())), 2)
+        self.assertEqual(list(msg.iter_attachments())[1].get_content_type(), 'application/pdf')
 
     def test_legacy_already_sent_archive_conversion_still_supported(self):
         # Do not rewrite historic private delivery receipts or original

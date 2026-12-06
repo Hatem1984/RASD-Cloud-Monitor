@@ -22,6 +22,9 @@ MID = "<rasd-" + KEY + "@gmail.com>"
 
 class DualRecipientDeliveryTests(unittest.TestCase):
     def setUp(self):
+        renderer = patch('report_pdf.render_report_pdf', return_value=b'%PDF-fixture')
+        renderer.start()
+        self.addCleanup(renderer.stop)
         fixture_digest = hashlib.sha256(COPY.encode("utf-8")).hexdigest()
         override = patch.object(worker, "APPROVED_REPORT_COPY_SHA256", fixture_digest)
         override.start()
@@ -63,7 +66,9 @@ class DualRecipientDeliveryTests(unittest.TestCase):
         self.assertEqual(msg["Message-ID"], MID)
         self.assertEqual(client.send_message.call_args.kwargs["to_addrs"],
                          [OWNER, COPY])
-        self.assertEqual(len(list(msg.iter_attachments())), 1)
+        self.assertEqual(len(list(msg.iter_attachments())), 2)
+        self.assertEqual(list(msg.iter_attachments())[1].get_content_type(), 'application/pdf')
+        self.assertEqual(list(msg.iter_attachments())[1].get_payload(decode=True), b'%PDF-fixture')
         self.assertEqual(next(msg.iter_attachments()).get_payload(decode=True),
                          b"single-original-word-payload")
 
