@@ -607,14 +607,12 @@ def send_one_word(word: Path, *, sender: str, recipient: str, password: str,
     msg["Message-ID"] = f"<rasd-{key}@gmail.com>"
     msg["X-RASD-Delivery-ID"] = key
     msg.set_content(
-        body_text if body_text is not None else
+        (body_text if body_text is not None else
         "تقرير رصد للمتابعة والتحليل. المرفق Word يحوي لقطات شاشة"
         " لصفحات الأخبار الأصلية، وعناوينها وتواريخها وروابطها.\n")
-    msg.add_attachment(
-        word.read_bytes(), maintype="application",
-        subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename=word.name,
-    )
+        + "\nنسخة PDF مطابقة مرفقة للقراءة على الهاتف.\n")
+    from report_pdf import attach_report_pair
+    attach_report_pair(msg, word.read_bytes(), word.name)
     # NEVER retry after an uncertain SMTP exception; private reservation stays HOLD.
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=25,
@@ -1267,6 +1265,7 @@ PUBLIC_SCHEDULED_HOLD_CODES = frozenset({
     "news_already_reserved_or_sent",
     "smtp_receipt_persistence_uncertain_manual_reconcile",
     "smtp_uncertain_reconcile_sent_manually",
+    "report_pdf_integrity_hold",
     "word_screenshot_identity_hold",
     "gmail_attachment_size_hold",
     "source_not_healthy",
