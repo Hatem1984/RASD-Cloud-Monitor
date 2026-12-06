@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from datetime import date,datetime,timezone
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from daily_date_only_press import (verified_day,original_url,rss_candidates,
     validate_capture,append_section,reserve_daily,accept_daily,collect)
 from monitor import article_id
