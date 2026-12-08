@@ -1,10 +1,14 @@
 name: RASD — independent backup production scheduler
 
 on:
-  schedule:
-    # A separate GitHub workflow, offset from the main workflow schedule.
-    # These are EXTRA opportunities to recover missed intervals, not an SLA.
-    - cron: '13,43 * * * *'
+  # DISABLED 2026-12-09: the Cloudflare cron worker (0 * * * *) is now the
+  # single interval trigger, so this backup slot would only duplicate it.
+  # Restore the commented block below to re-enable the GitHub backup schedule.
+  workflow_dispatch:
+  # schedule:
+  #   # A separate GitHub workflow, offset from the main workflow schedule.
+  #   # These are EXTRA opportunities to recover missed intervals, not an SLA.
+  #   - cron: '13,43 * * * *'
 
 permissions:
   contents: read
