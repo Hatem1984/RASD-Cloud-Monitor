@@ -433,7 +433,7 @@ def capture_publisher(url: str, publisher: str, destination: Path,
                         const headlines=[];
                         for (const e of document.querySelectorAll('script[type="application/ld+json"]')) {
                             try {
-                                const x=JSON.parse(e.textContent);
+                                const x=JSON.parse(e.textContent.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff\u200b]/g," "));
                                 if (x && x['@type']==='NewsArticle') headlines.push(x.headline || '');
                             } catch (_) {}
                         }
@@ -483,7 +483,7 @@ def capture_publisher(url: str, publisher: str, destination: Path,
                         const ld = [];
                         for (const e of document.querySelectorAll('script[type="application/ld+json"]')) {
                             try {
-                                const x = JSON.parse(e.textContent);
+                                const x = JSON.parse(e.textContent.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff\u200b]/g," "));
                                 if (x && x['@type'] === 'NewsArticle') ld.push(x.datePublished || '');
                             } catch (_) {}
                         }
@@ -502,7 +502,7 @@ def capture_publisher(url: str, publisher: str, destination: Path,
                         const ld=[];
                         for (const el of document.querySelectorAll('script[type="application/ld+json"]')) {
                             try {
-                                const x=JSON.parse(el.textContent);
+                                const x=JSON.parse(el.textContent.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff\u200b]/g," "));
                                 if (x && x['@type']==='NewsArticle' && x.mainEntityOfPage &&
                                     new URL(x.mainEntityOfPage['@id'],location.href).href===location.href) ld.push(x.datePublished || '');
                             } catch (_) {}
