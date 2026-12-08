@@ -53,7 +53,6 @@ RASD tracks **public Ministry of Planning-related headlines** from reviewed Egyp
 ## Current workflows — separate preview, proof and transport
 
 - [Main/QA read-only CI](.github/workflows/gate11-ci.yml): offline tests, real publisher feed checks and **Word-only preview**. Push on `main` and `gate*` branches; **not** a daily report scheduler.
-- [RSS manual probe](.github/workflows/manual-probe.yml), [public URL-hash state](.github/workflows/stateful-manual.yml) and [capture QA](.github/workflows/capture-manual.yml): historical/development observations, not email delivery.
 - [Word-only RSS preview](.github/workflows/report-manual.yml): manual `.docx` with **مسودة**; no required screenshot evidence, no private credentials, no mail.
 - [Strict multi-source Word proof](.github/workflows/proof-report-manual.yml): manual original-publisher screenshot attempts; if coverage/images incomplete, `HOLD` and redacted manifest only.
 - [Opt-in Shorouk strict proof](.github/workflows/gate26-strict-word-optin.yml): source-limited review, encrypted owner artifact; **not** production multi-publisher release.

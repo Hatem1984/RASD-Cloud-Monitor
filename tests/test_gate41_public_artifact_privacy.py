@@ -31,7 +31,7 @@ class NoUnencryptedPublisherMediaArtifactsTests(unittest.TestCase):
                     )), f"public unencrypted publisher media uploaded: {path.name}")
 
     def test_public_preview_and_capture_workflows_no_longer_upload_artifacts(self):
-        for name in ("gate11-ci.yml", "report-manual.yml", "capture-manual.yml"):
+        for name in ("gate11-ci.yml", "report-manual.yml"):
             workflow = (ROOT / name).read_text(encoding="utf-8")
             self.assertNotIn("uses: actions/upload-artifact", workflow, name)
 
