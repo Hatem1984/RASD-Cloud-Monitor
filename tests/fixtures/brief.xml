@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>RASD local fixture</title>
+<item><title>وزارة التخطيط تعلن اختباراً تجريبياً لمنظومة بيانات (خبر اصطناعي للاختبار فقط)</title><link>https://example.com/news/alpha?utm_source=fixture</link><description>وزارة التخطيط - بيانات اختبار فقط وليست واقعة حقيقية</description></item>
+<item><title>وزارة التخطيط تعلن اختباراً تجريبياً لمنظومة بيانات (خبر اصطناعي للاختبار فقط)</title><link>https://example.com/news/alpha</link><description>نسخة مكررة للتأكد من منع التكرار</description></item>
+<item><title>رياضة: مباراة كرة قدم - خبر اصطناعي</title><link>https://example.com/news/sports</link></item>
+<item><title>وزير التخطيط يراجع اختباراً تقنياً (خبر اصطناعي للاختبار فقط)</title><link>https://example.com/news/beta</link><description>مثال تقني لا يمثل خبراً حقيقياً</description></item>
+</channel></rss>
