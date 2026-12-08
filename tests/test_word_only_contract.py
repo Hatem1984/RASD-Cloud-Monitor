@@ -1,17 +1,16 @@
-"""Word-only output contract; does not inspect or invoke private services."""
+"""Preview/proof artifacts remain private or Word-only; report email has Word and PDF."""
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-class WordOnlyContractTests(unittest.TestCase):
-    def test_active_report_paths_never_create_or_attach_pdf(self):
+class ReportOutputContractTests(unittest.TestCase):
+    def test_preview_and_proof_paths_never_export_pdf(self):
         paths = (
-            "daily_report.py", "cloud_proof_report.py", "digest_mailer.py",
+            "daily_report.py", "cloud_proof_report.py",
             ".github/workflows/report-manual.yml",
             ".github/workflows/gate11-ci.yml",
-            ".github/workflows/digest-mail-manual.yml",
             ".github/workflows/proof-report-manual.yml",
         )
         for path in paths:
@@ -23,6 +22,10 @@ class WordOnlyContractTests(unittest.TestCase):
                 # Negative guards against unwanted files are allowed.
                 self.assertNotIn("pdf_created", source)
                 self.assertNotIn("add_attachment(\n        pdf", source)
+
+    def test_email_uses_shared_pair_builder(self):
+        for name in ('scheduled_rasd.py', 'digest_mailer.py'):
+            self.assertIn('attach_report_pair(', (ROOT / name).read_text(encoding='utf-8'))
 
     def test_current_readme_operator_instructions_use_word_only_paths(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

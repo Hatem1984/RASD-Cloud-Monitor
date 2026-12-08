@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from datetime import date,datetime,timezone
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from daily_date_only_press import (verified_day,original_url,rss_candidates,
     validate_capture,append_section,reserve_daily,accept_daily,collect)
 from monitor import article_id
@@ -79,6 +79,7 @@ class Policy(unittest.TestCase):
         out,status=collect({"max_feed_bytes":1500000,"keywords":["وزارة التخطيط"]},s,Path("."),DAY,NOW,fetch=lambda *_:rss,capture=capture)
         self.assertEqual(out,[]);capture.assert_not_called()
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_real_daily_branch_one_mock_mail_and_atomic_keys(self):
         from unittest.mock import patch
         import os

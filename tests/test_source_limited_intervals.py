@@ -121,6 +121,7 @@ class SourceLimitedOriginals(unittest.TestCase):
             self.build([make_news(str(i)) for i in range(16)],
                        capture=lambda *_args: self.fail("browser called"))
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_partial_interval_reserves_and_accepts_only_verified_articles(self):
         blocked = make_news("blocked")
         good = make_news("good")

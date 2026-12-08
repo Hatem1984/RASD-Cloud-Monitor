@@ -16,6 +16,7 @@ HEADING = ("وزارة التخطيط تستهدف تخفيض الدين الخ�
 
 
 class PublisherCoverageIntervalNoSend(unittest.TestCase):
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_different_publisher_same_event_reach_one_word_not_two_messages(self):
         news = [
             {"id": char*24, "source": name, "headline": HEADING,

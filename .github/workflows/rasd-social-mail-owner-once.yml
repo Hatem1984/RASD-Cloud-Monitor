@@ -43,7 +43,10 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install existing RASD Word dependencies
-        run: python -m pip install -r requirements-test.txt
+        run: |
+          python -m pip install -r requirements-test.txt
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
       - name: Build and validate UNVERIFIED social status Word, absolutely NO SEND
         run: python rasd_social_mail_test_once.py --mode dry_run_no_network
       - name: Owner-confirmed SINGLE protected SMTP/CC attempt, private CAS first

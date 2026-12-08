@@ -38,6 +38,7 @@ class PreviouslyAcceptedImageHold(unittest.TestCase):
         selected = [self.story()]
         return ledger, selected
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_original_publisher_blocked_at_rollup_emits_true_status_no_fake_image(self):
         ledger, rows = self.setup_context()
         outgoing = []

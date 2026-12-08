@@ -67,6 +67,7 @@ class ProductionWordQuality(unittest.TestCase):
                                 ("المصري اليوم", "بوابة الشروق", "جريدة البورصة")))
             self.assertIn("تعذّر الوصول", source_paragraphs[0])
 
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_production_interval_passes_Arabic_cairo_clock_to_word(self):
         ledger = MagicMock()
         ledger.read.return_value = ({"entries": {}}, "private-sha")

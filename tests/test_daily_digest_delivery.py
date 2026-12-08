@@ -77,7 +77,9 @@ class FakeSMTPSender:
         assert msg["From"] == SENDER and msg["To"] == SENDER
         assert not msg.get_all("Bcc") and not msg.get_all("Cc")
         parts = list(msg.iter_attachments())
-        assert len(parts) == 1, "Exactly one Word attachment"
+        assert len(parts) == 2, "One Word and one PDF attachment"
+        assert parts[1].get_content_type() == 'application/pdf'
+        assert parts[1].get_payload(decode=True).startswith(b'%PDF-')
         assert parts[0].get_content_type() == (
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         assert parts[0].get_payload(decode=True).startswith(b"PK")
@@ -88,6 +90,9 @@ class FakeSMTPSender:
 
 class DailyProtectedEmailTests(unittest.TestCase):
     def setUp(self):
+        renderer = patch('report_pdf.render_report_pdf', return_value=b'%PDF-fixture')
+        renderer.start()
+        self.addCleanup(renderer.stop)
         self.api = FakeGithubContents()
         self.env = dict(ENV)
         FakeSMTPSender.sent = []

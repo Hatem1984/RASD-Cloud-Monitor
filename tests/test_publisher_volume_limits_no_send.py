@@ -24,6 +24,7 @@ def story(n, name, host):
 
 
 class DeliveryCoverageStressNoSend(unittest.TestCase):
+    @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
     def test_17_distinct_publisher_clips_only_15_admitted_per_slot(self):
         items=[story(i, "صحيفة أ" if i%2==0 else "صحيفة ب",
                      "paper-one.example" if i%2==0 else "paper-two.example")

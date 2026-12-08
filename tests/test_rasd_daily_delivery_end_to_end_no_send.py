@@ -109,6 +109,7 @@ class DailyProductionDeliveryNoSend(unittest.TestCase):
                 patch.object(archive, "consolidate_sent_words",
                              side_effect=checked_consolidator),
                 patch.object(worker.smtplib, "SMTP_SSL", MockTLSGmail),
+                patch("report_pdf.render_report_pdf", return_value=b"%PDF-fixture"),
             ):
                 # Cairo 22:00 during November = 20:00 UTC.
                 from datetime import datetime, timezone
@@ -135,7 +136,9 @@ class DailyProductionDeliveryNoSend(unittest.TestCase):
             self.assertEqual(msg.get_all("Cc", []), [CC])
             self.assertEqual(msg["X-RASD-Delivery-ID"],
                              worker.digest_key("rollup:2026-11-14"))
-            self.assertEqual(len(list(msg.iter_attachments())), 1)
+            self.assertEqual(len(list(msg.iter_attachments())), 2)
+            self.assertEqual(list(msg.iter_attachments())[1].get_content_type(), 'application/pdf')
+            self.assertEqual(list(msg.iter_attachments())[1].get_payload(decode=True), b'%PDF-fixture')
             attachment = list(msg.iter_attachments())[0]
             self.assertEqual(
                 attachment.get_content_type(),

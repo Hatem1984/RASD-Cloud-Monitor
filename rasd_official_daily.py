@@ -264,6 +264,8 @@ def run(*, mode: str, output: Path, clock: datetime | None = None,
     key = digest_key(
         "official-ministry-original-daily:" + day.isoformat()
         + (":visual-correction-v2" if correction else ""))
+    from report_pdf import prepare_report_pair
+    prepared_pair = prepare_report_pair(word)
     reserved = ledger.reserve(key, recipient)
     if reserved != "reserved":
         raise RuntimeError("official_daily_private_duplicate_hold")
@@ -278,7 +280,7 @@ def run(*, mode: str, output: Path, clock: datetime | None = None,
         word = corrected
     receipt = send_one_word(
         word, sender=sender, recipient=recipient, password=password,
-        subject=subject, key=key)
+        subject=subject, key=key, prepared_pair=prepared_pair)
     ledger.mark_smtp_accepted(key, receipt)
     return {
         "status": "OFFICIAL_SOURCE_SMTP_ACCEPTED_NOT_INBOX_CONFIRMED",

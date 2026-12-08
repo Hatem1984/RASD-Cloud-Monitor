@@ -140,6 +140,8 @@ def main():
                 return
             sender, recipient, password, ledger = protected_credentials()
             key = digest_key("owner-oneoff-20261022-official:" + result["id"])
+            from report_pdf import prepare_report_pair
+            prepared_pair = prepare_report_pair(word)
             if ledger.reserve(key, recipient) != "reserved":
                 print("RASD_NINE_PM_HOLD_ALREADY_RESERVED_OR_SENT", flush=True)
                 raise SystemExit(2)
@@ -147,7 +149,7 @@ def main():
             subject = "رصد | بروفة Word بمصدر رسمي واحد (21 أكتوبر) | 22 أكتوبر، 9 مساء"
             receipt = send_one_word(
                 word, sender=sender, recipient=recipient, password=password,
-                subject=subject, key=key)
+                subject=subject, key=key, prepared_pair=prepared_pair)
             ledger.mark_smtp_accepted(key, receipt)
             print("RASD_NINE_PM_SMTP_ACCEPTED_PRIVATE_LEDGER=PASS", flush=True)
             print("RASD_NINE_PM_INBOX_CHECK=PENDING", flush=True)
