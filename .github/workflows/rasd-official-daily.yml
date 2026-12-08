@@ -7,8 +7,7 @@ on:
       - 'gate77-*'
       - 'gate78-*'
   workflow_dispatch:  # Preview only; never access private delivery secrets
-  schedule:
-    - cron: '0 19,20 * * *' # Future daily, only after explicit production opt-in
+  # The Cairo 22:00 daily report is owned by the Cloudflare daily trigger.
 
 permissions:
   contents: read
