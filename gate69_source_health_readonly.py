@@ -8,6 +8,7 @@ stability, not proof that an upstream publisher will never fail again.
 from __future__ import annotations
 
 import json
+import time
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -16,6 +17,38 @@ from monitor import inspect
 from official_ministry_source import discover_official_newslist
 
 CAIRO = ZoneInfo("Africa/Cairo")
+# A failing observation must say WHAT failed without ever printing publisher
+# text, URLs or an upstream exception body. The vocabulary is closed.
+PROBE_FAILURES = frozenset((
+    "rss_inspection_failed",
+    "probe_stage_failed",
+    "probe_unexpected_error",
+))
+
+
+class ProbeStageError(RuntimeError):
+    """Bounded, loggable reason for a HOLD with no per-source rows."""
+
+    def __init__(self, code: str):
+        if code not in PROBE_FAILURES:
+            raise ValueError("probe_failure_code_invalid")
+        super().__init__(code)
+        self.code = code
+
+
+def failure_report(code: str) -> dict:
+    """Redacted HOLD payload that still names the failing stage."""
+    if code not in PROBE_FAILURES:
+        raise ValueError("probe_failure_code_invalid")
+    return {
+        "status": "HOLD_ORIGINAL_SOURCE_HEALTH",
+        "probe_failure": code,
+        "report_created": False,
+        "email_sent": False,
+        "r2_used": False,
+        "scheduler_enabled": False,
+        "production_approved": False,
+    }
 SOURCES = frozenset(("hapi", "almasryalyoum", "mped-official"))
 LIMIT = 7
 
@@ -111,7 +144,11 @@ def public_live_probe() -> dict:
             ]):
         raise ValueError("gate69_config_not_approved")
     # validate every original RSS item, but log ONLY aggregate status.
-    original = inspect(config, now=now, require_complete_items=True)
+    try:
+        original = inspect(config, now=now, require_complete_items=True)
+    except Exception:
+        # Never forward the upstream message: it can carry publisher text.
+        raise ProbeStageError("rss_inspection_failed") from None
     rows = []
     for src in original["sources"]:
         rows.append({
@@ -122,16 +159,23 @@ def public_live_probe() -> dict:
     # Real original trusted Ministry link discovery. URL bounded by the
     # already-reviewed existing adapter, not search, guessed IDs or RSS.
     ministry_links = 0
-    try:
-        with sync_playwright() as p:
-            request = p.request.new_context(ignore_https_errors=False)
-            try:
-                links = discover_official_newslist(request, page_number=1)
-                ministry_links = len(links)
-            finally:
-                request.dispose()
-    except Exception:
-        ministry_links = 0
+    # One bounded retry: a single transient network blip on the official
+    # page must not turn the whole daily observation into a HOLD.
+    for attempt in (1, 2):
+        try:
+            with sync_playwright() as p:
+                request = p.request.new_context(ignore_https_errors=False)
+                try:
+                    links = discover_official_newslist(request, page_number=1)
+                    ministry_links = len(links)
+                finally:
+                    request.dispose()
+            break
+        except Exception:
+            ministry_links = 0
+            if attempt == 2:
+                break
+            time.sleep(2)
     rows.append({
         "id": "mped-official", "ok": ministry_links > 0,
         "original_links": ministry_links, "xml_error_code": None,
@@ -159,9 +203,10 @@ if __name__ == "__main__":
             raise SystemExit(2)
     except SystemExit:
         raise
+    except ProbeStageError as error:
+        print(json.dumps(failure_report(error.code), sort_keys=True))
+        raise SystemExit(2) from None
     except Exception:
-        print(json.dumps({"status": "HOLD_ORIGINAL_SOURCE_HEALTH",
-                          "report_created": False, "email_sent": False,
-                          "r2_used": False, "scheduler_enabled": False,
-                          "production_approved": False}, sort_keys=True))
+        print(json.dumps(failure_report("probe_unexpected_error"),
+                         sort_keys=True))
         raise SystemExit(2) from None
