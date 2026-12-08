@@ -23,6 +23,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree as ET
 
+from publisher_wallclock import wallclock_pubdate
+
 
 # Reviewed, exact native publisher RSS endpoints; never accept arbitrary URLs
 # from modified public configuration or follow redirects to other destinations.
@@ -190,6 +192,11 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
         if node in verified_dates:
             return verified_dates[node]
         dated = _publisher_timestamp(node)
+        # A feed that declares its publisher wall clock zone (publisher_wallclock)
+        # labels local time as GMT. Correct it here, before any fail-closed date
+        # check, and never for a feed that does not declare the zone.
+        if dated is not None and feed.get("rss_wallclock_timezone"):
+            dated = wallclock_pubdate(dated[1], feed["rss_wallclock_timezone"])
         if dated is None and feed.get("id") == "masrawy":
             from masrawy_original_date import original_pubdate
             try:

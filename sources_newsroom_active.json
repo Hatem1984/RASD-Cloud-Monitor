@@ -95,12 +95,12 @@
     },
     {
       "id": "vetogate",
-      "publication_date_conflict_hold": true,
       "name": "Veto native news RSS",
       "url": "https://www.vetogate.com/rss.aspx",
       "allowed_article_hosts": [
         "www.vetogate.com"
-      ]
+      ],
+      "rss_wallclock_timezone": "Africa/Cairo"
     },
     {
       "id": "dailynewsegypt",
