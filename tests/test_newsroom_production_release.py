@@ -21,7 +21,11 @@ class NewsroomDeploymentSafety(unittest.TestCase):
         self.assertIn("python scheduled_rasd.py --mode \"$mode\"",workflow)
         self.assertIn("group: rasd-scheduled-monitor-private-ledger",workflow)
         self.assertIn("cancel-in-progress: false",workflow)
-        self.assertIn("7,18,37,48 * * * *",workflow)
+        # 2026-12-09: GitHub cron is disabled here by owner decision; the
+        # Cloudflare cron worker dispatches rasd-cloudflare-dispatch.yml.
+        self.assertNotIn("    - cron:",workflow)
+        dispatch=(ROOT/".github/workflows/rasd-cloudflare-dispatch.yml").read_text("utf-8")
+        self.assertIn("RASD_JOB_CRON: '0 * * * *'",dispatch)
 
     def test_non_send_manual_preview_keeps_no_secrets(self):
         workflow=(ROOT/".github/workflows/rasd-scheduled.yml").read_text("utf-8")
