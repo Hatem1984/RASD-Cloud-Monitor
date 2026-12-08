@@ -24,7 +24,6 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       github.event_name == 'schedule' &&
-      github.event.schedule == '13,43 * * * *' &&
       vars.RASD_AUTOMATION_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 24
