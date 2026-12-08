@@ -1,0 +1,42 @@
+name: RASD — external relay watchdog (read-only, NO SEND)
+
+# The 30-minute reports are dispatched by the Cloudflare worker in
+# cloudflare-rasd-clock. GitHub's own native schedules on this repository
+# fire only a few times a day, so the worker is the only working cadence
+# and its failure is silent. This read-only check turns that silence into
+# a red run (and a notification) when the relay stops, and it makes a
+# forgotten RASD_AUTOMATION_PAUSED=true visible once a day.
+#
+# It never sends a report, never reads mail credentials, never touches the
+# private ledger, and never changes a repository setting.
+
+on:
+  schedule:
+    # Every three hours, offset from both production crons. GitHub's own
+    # cron is best effort, so this is a slow safety net, not an SLA.
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: rasd-relay-watchdog
+  cancel-in-progress: false
+
+jobs:
+  relay-watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fail when the external relay stopped dispatching
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RASD_WATCHDOG_MAX_AGE_MINUTES: '180'
+        run: python relay_watchdog.py
