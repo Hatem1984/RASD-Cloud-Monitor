@@ -1,5 +1,5 @@
 // External RASD clock only: no Gmail credentials, private ledger or public trigger.
-const INTERVAL_CRON = "7,37 * * * *";
+const INTERVAL_CRON = "0 * * * *";
 const DAILY_CRON = "0 19,20 * * *";
 const OWNER = "Hatem1984";
 const REPO = "RASD-Cloud-Monitor";
@@ -49,7 +49,7 @@ function scheduledSlot(controller) {
     if (when.getUTCMinutes() !== 0 || ![19, 20].includes(when.getUTCHours())) {
       throw new Error("invalid_scheduled_minute");
     }
-  } else if (![7, 37].includes(when.getUTCMinutes())) {
+  } else if (when.getUTCMinutes() !== 0) {
     throw new Error("invalid_scheduled_minute");
   }
   when.setUTCSeconds(0, 0);
