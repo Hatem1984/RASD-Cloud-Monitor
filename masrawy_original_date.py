@@ -25,6 +25,26 @@ _JSONLD = re.compile(
 )
 
 
+# JSON forbids the Unicode space characters a publisher can leave inside its
+# own JSON-LD block. Masrawy emits a non-breaking space after a comma inside
+# "image", which made every NewsArticle block unparsable, so the whole
+# approved source was dropped even though its explicit +02:00 date and
+# headline were present. Normalize ONLY those characters before parsing;
+# every verification below (host, URL, size, headline equality, explicit
+# offset, matching wall clock, single unique value) is unchanged.
+_JSON_WHITESPACE = {
+    **dict.fromkeys(map(ord, "\u00a0\u1680\u2000\u2001\u2002\u2003\u2004"
+                              "\u2005\u2006\u2007\u2008\u2009\u200a\u2028"
+                              "\u2029\u202f\u205f\u3000"), " "),
+    **dict.fromkeys(map(ord, "\ufeff\u200b\u200c\u200d"), None),
+}
+
+
+def _json_ld_text(raw: str) -> str:
+    """Strip JSON-invalid Unicode spaces from a publisher JSON-LD block."""
+    return raw.translate(_JSON_WHITESPACE)
+
+
 class DenyRedirect(HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         raise RuntimeError("masrawy_original_page_redirect_forbidden")
@@ -82,7 +102,7 @@ def original_pubdate(url: str, rss_title: str, rss_pubdate: str, *,
         if len(match.group(1)) > 100_000:
             continue
         try:
-            block = json.loads(match.group(1))
+            block = json.loads(_json_ld_text(match.group(1)))
         except (ValueError, TypeError):
             continue
         blocks = block if isinstance(block, list) else [block]
