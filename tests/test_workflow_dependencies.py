@@ -10,9 +10,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = (
-    "capture-manual.yml",
-    "manual-probe.yml",
-    "stateful-manual.yml",
     "gate11-manual.yml",
     "gate11-ci.yml",
     "report-manual.yml",
