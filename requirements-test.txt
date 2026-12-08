@@ -4,3 +4,4 @@ Pillow==13.0.0
 python-docx>=1.1,<2
 cryptography==50.0.0  # Encrypt/decrypt owner-only stage-2 proof artifact; no secret key on CI
 tzdata>=2025.2; sys_platform == "win32"  # Required for ZoneInfo("Africa/Cairo") on Windows
+pytest>=8,<9  # RASD-Pilot tests imported 2026-12-09 are pytest-style; discovery must at least import them
