@@ -4,7 +4,7 @@
 
 ## Production architecture
 
-1. Cloudflare Workers Free `scheduled()`: cron `7,37 * * * *` UTC, two times per hour (48/month-day).
+1. Cloudflare Workers Free `scheduled()`: cron `0 * * * *` UTC, once at the start of each hour. Keep the existing GitHub schedules until a real top-of-hour Cloudflare run is verified.
 2. Worker uses one encrypted Cloudflare secret: `GH_ACTIONS_TOKEN`. The sole network action is POST `/repos/Hatem1984/RASD-Cloud-Monitor/actions/workflows/rasd-cloudflare-dispatch.yml/dispatches` with `ref=main` and a UTC scheduled slot.
 3. GitHub requires the exact repo, workflow, `Hatem1984` actor, named origin and fresh UTC scheduled slot before allowing *either* private-ledger or Gmail access. A GitHub job launched >20 minutes after the scheduled timestamp stays HOLD.
 4. Worker creates no reports and sends no Gmail. Native GitHub schedules and Cloudflare-dispatched runs share **one repository-wide concurrency group** and existing private compare-and-swap acceptance ledger. A suspected SMTP success is never blindly retried.
@@ -17,7 +17,7 @@
 - From the folder `cloudflare-rasd-clock`, add it privately using `npx wrangler@4 secret put GH_ACTIONS_TOKEN`; enter the token in the secure prompt (not command-line args). Confirm it is not printed in logs.
 - Deploy from that folder with `npx wrangler@4 deploy` after the secret exists, or deploy and then provision the secret, checking **Cron Triggers** is active in Cloudflare Dashboard. The Worker has `workers_dev=false`, and its `fetch()` endpoint returns 404; **no public HTTP trigger is available**.
 - Review Cloudflare scheduled invocation `RASD_CLOUDFLARE_DISPATCH_ACCEPTED`; review the resulting **GitHub `workflow_dispatch` job**, then the private delivery state and recipient Inbox. A 204 API response proves only GitHub accepted the dispatch, not news delivery.
-- The native GitHub cron stays enabled as a recovery layer. To emergency-stop *both* production paths, set repository Actions variable `RASD_AUTOMATION_PAUSED=true`. To revoke external triggering, delete the Cloudflare `GH_ACTIONS_TOKEN` secret or revoke the GitHub token.
+- The native GitHub schedules remain enabled until the top-of-hour Cloudflare trigger has proven itself; only then should a separate reviewed change retire them. To emergency-stop *both* production paths, set repository Actions variable `RASD_AUTOMATION_PAUSED=true`. To revoke external triggering, delete the Cloudflare `GH_ACTIONS_TOKEN` secret or revoke the GitHub token.
 
 ## Free-tier & operational boundaries
 

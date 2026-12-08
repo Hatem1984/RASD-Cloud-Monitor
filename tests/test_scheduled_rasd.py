@@ -114,7 +114,7 @@ class ScheduledRASDSecurity(unittest.TestCase):
             "RASD_AUTOMATION_ENABLED": "true",
             "RASD_JOB_CRON": subject.CLOUDFLARE_CRON,
             "RASD_CLOUDFLARE_ORIGIN": "cloudflare-rasd-cron-v1",
-            "RASD_CLOUDFLARE_SLOT": "2026-10-24T16:07:00+00:00",
+            "RASD_CLOUDFLARE_SLOT": "2026-10-24T16:00:00+00:00",
         }
         with patch.dict(os.environ, env, clear=True):
             with patch.object(subject, "datetime") as clock:
@@ -127,10 +127,10 @@ class ScheduledRASDSecurity(unittest.TestCase):
                     ("GITHUB_WORKFLOW_REF", subject.BACKUP_WORKFLOW),
                     ("RASD_JOB_CRON", subject.HALF_HOUR_CRON),
                     ("RASD_CLOUDFLARE_ORIGIN", "fake-worker"),
-                    ("RASD_CLOUDFLARE_SLOT", "2026-10-24T15:37:00+00:00"),
-                    ("RASD_CLOUDFLARE_SLOT", "2026-10-24T16:17:00+00:00"),
-                    ("RASD_CLOUDFLARE_SLOT", "2026-10-24T16:07:00"),
-                    ("RASD_CLOUDFLARE_SLOT", "2026-10-24T16:08:00+00:00"),
+                    ("RASD_CLOUDFLARE_SLOT", "2026-10-24T15:07:00+00:00"),
+                    ("RASD_CLOUDFLARE_SLOT", "2026-10-24T16:37:00+00:00"),
+                    ("RASD_CLOUDFLARE_SLOT", "2026-10-24T16:00:00"),
+                    ("RASD_CLOUDFLARE_SLOT", "2026-10-24T16:01:00+00:00"),
                 ):
                     with self.subTest(name=name, invalid=invalid):
                         with patch.dict(os.environ, {name: invalid}):
@@ -180,13 +180,13 @@ class ScheduledRASDSecurity(unittest.TestCase):
 
     def test_cloudflare_cron_shares_interval_and_daily_recovery_phase(self):
         for hour in (19, 20):
-            instant = datetime(2026, 10, 24, hour, 7, tzinfo=timezone.utc)
+            instant = datetime(2026, 10, 24, hour, 0, tzinfo=timezone.utc)
             self.assertIn(subject.scheduled_phase(subject.CLOUDFLARE_CRON, instant),
                           ("skip", "interval"))
         self.assertEqual(
             subject.scheduled_phase(
                 subject.CLOUDFLARE_CRON,
-                datetime(2026, 10, 24, 16, 37, tzinfo=timezone.utc)),
+                datetime(2026, 10, 24, 16, 0, tzinfo=timezone.utc)),
             "interval")
 
     def test_source_inventory_not_cut_to_15_before_deduplication(self):

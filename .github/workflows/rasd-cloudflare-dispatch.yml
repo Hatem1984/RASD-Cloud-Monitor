@@ -37,7 +37,7 @@ jobs:
       RASD_SMART_NO_EMPTY_INTERVAL_EMAIL: 'true' # owner-requested: no empty or image-HOLD 30m mail; daily unchanged
       RASD_DAILY_OFFICIAL_APPEND_ENABLED: 'true'
       RASD_DAILY_SENT_ARCHIVE_ENABLED: 'true'
-      RASD_JOB_CRON: '7,37 * * * *'
+      RASD_JOB_CRON: '0 * * * *'
       RASD_CLOUDFLARE_ORIGIN: ${{ inputs.origin }}
       RASD_CLOUDFLARE_SLOT: ${{ inputs.slot }}
       RASD_GMAIL_SENDER: ${{ secrets.RASD_GMAIL_SENDER }}

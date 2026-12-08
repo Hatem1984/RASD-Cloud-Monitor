@@ -37,7 +37,7 @@ BACKUP_WORKFLOW = (
     "Hatem1984/RASD-Cloud-Monitor/.github/workflows/"
     "rasd-schedule-backup.yml@refs/heads/main"
 )
-CLOUDFLARE_CRON = "7,37 * * * *"
+CLOUDFLARE_CRON = "0 * * * *"
 CLOUDFLARE_WORKFLOW = (
     "Hatem1984/RASD-Cloud-Monitor/.github/workflows/"
     "rasd-cloudflare-dispatch.yml@refs/heads/main"
@@ -203,7 +203,7 @@ def require_github_scheduler() -> None:
             raise RuntimeError("cloudflare_dispatch_slot_invalid")
         utc_slot = slot.astimezone(timezone.utc)
         if origin == "cloudflare-rasd-cron-v1":
-            valid = utc_slot.minute in (7, 37)
+            valid = utc_slot.minute == 0
         else:
             valid = (utc_slot.minute == 0 and utc_slot.hour in (19, 20)
                      and utc_slot.astimezone(CAIRO).hour == 22)
