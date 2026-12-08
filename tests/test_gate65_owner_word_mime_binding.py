@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/report-unified-ministry-manual.yml"
 
 
-def test_package(directory):
+def _build_package(directory):
     root = Path(directory)
     audit, word = make_report(directory)
     pub, private = _keys(root)
@@ -43,7 +43,7 @@ def test_package(directory):
 class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
     def test_cryptographically_packed_word_matches_mime_and_decrypted_review_sha(self):
         with tempfile.TemporaryDirectory() as temp:
-            audit, word, ciphertext, private, receipt = test_package(temp)
+            audit, word, ciphertext, private, receipt = _build_package(temp)
             self.assertEqual(receipt["owner_packed_word_sha256"],
                              hashlib.sha256(word.read_bytes()).hexdigest())
             self.assertTrue(receipt["owner_review_pages_encrypted"])
@@ -69,7 +69,7 @@ class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
 
     def test_mutated_docx_after_encryption_cannot_be_mime_accepted(self):
         with tempfile.TemporaryDirectory() as temp:
-            audit, word, ciphertext, private, receipt = test_package(temp)
+            audit, word, ciphertext, private, receipt = _build_package(temp)
             doc = Document(word)
             doc.add_paragraph("بيانات اصطناعية إضافية بعد التغليف")
             doc.save(word)
@@ -90,7 +90,7 @@ class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
 
     def test_rewrite_during_mime_validation_is_detected_before_return(self):
         with tempfile.TemporaryDirectory() as temp:
-            audit, word, _, _, receipt = test_package(temp)
+            audit, word, _, _, receipt = _build_package(temp)
 
             def mutate(*a, **kw):
                 doc = Document(word)
@@ -111,7 +111,7 @@ class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
     def test_missing_or_wrong_packed_sha_is_not_accepted(self):
         for fake in (None, "0" * 64, "zz" * 64, True):
             with self.subTest(fake=fake), tempfile.TemporaryDirectory() as temp:
-                audit, word, _, _, receipt = test_package(temp)
+                audit, word, _, _, receipt = _build_package(temp)
                 receipt["owner_packed_word_sha256"] = fake
                 with self.assertRaisesRegex(ValueError, "packed_word_sha"):
                     owner_bound_stage2_mime_check(
@@ -121,7 +121,7 @@ class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
 
     def test_hold_archive_has_no_sha_and_mime_skips(self):
         with tempfile.TemporaryDirectory() as temp:
-            audit, word, _, _, _ = test_package(temp)
+            audit, word, _, _, _ = _build_package(temp)
             word.unlink()
             audit.update(status="HOLD", coverage="DEGRADED",
                          word_created=False, all_sources_healthy=False)
@@ -139,7 +139,7 @@ class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
 
     def test_decrypted_owner_audit_tampered_sha_fails_local_review(self):
         with tempfile.TemporaryDirectory() as temp:
-            _, _, ciphertext, private, _ = test_package(temp)
+            _, _, ciphertext, private, _ = _build_package(temp)
             folder = Path(temp) / "owner"
             unpack_owner_review(ciphertext, private, folder)
             target = folder / "rasd-owner-review-audit.json"
@@ -151,7 +151,7 @@ class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
 
     def test_legacy_real_owner_audit_without_new_field_can_still_be_reviewed(self):
         with tempfile.TemporaryDirectory() as temp:
-            _, _, ciphertext, private, _ = test_package(temp)
+            _, _, ciphertext, private, _ = _build_package(temp)
             folder = Path(temp) / "owner"
             unpack_owner_review(ciphertext, private, folder)
             target = folder / "rasd-owner-review-audit.json"
@@ -170,7 +170,7 @@ class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
             {"email_sent": True},
         ):
             with self.subTest(bad=bad), tempfile.TemporaryDirectory() as temp:
-                audit, word, _, _, receipt = test_package(temp)
+                audit, word, _, _, receipt = _build_package(temp)
                 receipt.update(bad)
                 with self.assertRaisesRegex(ValueError, "owner_encrypted_receipt_invalid"):
                     owner_bound_stage2_mime_check(
