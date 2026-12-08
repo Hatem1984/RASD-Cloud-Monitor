@@ -19,7 +19,11 @@ class ExpiredOneOffScheduleCleanup(unittest.TestCase):
 
     def test_active_protected_newsroom_cron_remains_owner_approved(self):
         newsroom=(ROOT/".github/workflows/rasd-scheduled.yml").read_text("utf-8")
-        self.assertIn("cron: '7,18,37,48 * * * *'",newsroom)
+        # 2026-12-09: GitHub cron disabled here; the Cloudflare cron worker
+        # owns both cadences and dispatches rasd-cloudflare-dispatch.yml.
+        self.assertNotIn("    - cron:",newsroom)
+        dispatch=(ROOT/".github/workflows/rasd-cloudflare-dispatch.yml").read_text("utf-8")
+        self.assertIn("RASD_JOB_CRON: '0 * * * *'",dispatch)
         self.assertIn("RASD_AUTOMATION_ENABLED: 'true'",newsroom)
         self.assertIn("environment: rasd-production",newsroom)
         self.assertIn("vars.RASD_AUTOMATION_PAUSED != 'true'",newsroom)
