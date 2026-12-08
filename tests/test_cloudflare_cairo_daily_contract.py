@@ -10,7 +10,7 @@ class CloudflareCairoDailyContract(unittest.TestCase):
     def test_source_and_cloudflare_cron_both_seasons(self):
         config = json.loads((ROOT / "cloudflare-rasd-clock/wrangler.jsonc").read_text("utf-8"))
         self.assertEqual(config["triggers"]["crons"],
-                         ["7,37 * * * *", "0 19,20 * * *"])
+                         ["0 * * * *", "0 19,20 * * *"])
         self.assertIs(config["workers_dev"], False)
         source = (ROOT / "cloudflare-rasd-clock/src/index.js").read_text("utf-8")
         self.assertIn('timeZone: "Africa/Cairo"', source)
@@ -28,6 +28,7 @@ class CloudflareCairoDailyContract(unittest.TestCase):
         self.assertIn("github.actor == 'Hatem1984'", workflow)
         self.assertIn("vars.RASD_AUTOMATION_PAUSED != 'true'", workflow)
         self.assertIn("RASD_JOB_CRON: '0 19,20 * * *'", workflow)
+        self.assertIn("RASD_JOB_CRON: '0 * * * *'", workflow)
         self.assertIn("python scheduled_rasd.py --mode rollup", workflow)
         self.assertNotIn("schedule:", workflow)  # External relay is ONLY workflow_dispatch.
         self.assertNotIn("pull_request:", workflow)

@@ -34,9 +34,9 @@ test("one-minute diagnostic is rejected and cannot reach GitHub", async () => {
   } finally { globalThis.fetch = oldFetch; console.error = oldError; }
 });
 
-test("valid main cron sends one bounded protected dispatch, no token logs", async () => {
+test("valid top-of-hour cron sends one bounded protected dispatch, no token logs", async () => {
   const requests = [];
-  Date.now = () => Date.parse("2026-10-24T17:39:10Z");
+  Date.now = () => Date.parse("2026-10-24T17:01:10Z");
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options });
     return { status: 204 };
@@ -45,14 +45,14 @@ test("valid main cron sends one bounded protected dispatch, no token logs", asyn
   console.log = (value) => logs.push(value);
   try {
     await invoke({
-      cron: "7,37 * * * *",
-      scheduledTime: Date.parse("2026-10-24T17:37:28Z"),
+      cron: "0 * * * *",
+      scheduledTime: Date.parse("2026-10-24T17:00:28Z"),
     });
     assert.equal(requests.length, 1);
     assert.equal(requests[0].options.method, "POST");
     const body = JSON.parse(requests[0].options.body);
     assert.equal(body.ref, "main");
-    assert.equal(body.inputs.slot, "2026-10-24T17:37:00+00:00");
+    assert.equal(body.inputs.slot, "2026-10-24T17:00:00+00:00");
     assert.equal(body.inputs.origin, "cloudflare-rasd-cron-v1");
     assert.ok(logs.includes("RASD_CLOUDFLARE_DISPATCH_ACCEPTED"));
     assert.equal((await worker.fetch()).status, 404);
@@ -60,22 +60,22 @@ test("valid main cron sends one bounded protected dispatch, no token logs", asyn
 });
 
 test("fail closed on invalid cron, old slot, missing secret", async () => {
-  Date.now = () => Date.parse("2026-10-24T17:39:00Z");
+  Date.now = () => Date.parse("2026-10-24T17:00:30Z");
   const errors = [];
   console.error = (message) => errors.push(message);
   globalThis.fetch = async () => { throw Error("fetch must not run"); };
   try {
     await assert.rejects(invoke({
-      cron: "7,37 * * * *",
-      scheduledTime: Date.parse("2026-10-24T17:07:00Z"),
+      cron: "0 * * * *",
+      scheduledTime: Date.parse("2026-10-24T16:00:00Z"),
     }));
     await assert.rejects(invoke({
-      cron: "7,37 * * * *",
+      cron: "0 * * * *",
       scheduledTime: Date.parse("2026-10-24T17:38:00Z"),
     }));
     await assert.rejects(invoke({
-      cron: "7,37 * * * *",
-      scheduledTime: Date.parse("2026-10-24T17:37:00Z"),
+      cron: "0 * * * *",
+      scheduledTime: Date.parse("2026-10-24T17:00:00Z"),
     }, {}));
     assert.ok(errors.some(x => x.includes("scheduled_slot_outside_freshness_window")));
     assert.ok(errors.some(x => x.includes("invalid_scheduled_minute")));
