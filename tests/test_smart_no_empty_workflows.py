@@ -37,7 +37,9 @@ class SmartIntervalReleaseConfig(unittest.TestCase):
     def test_review_does_not_modify_daily_timing(self):
         native = (ROOT / ".github/workflows/rasd-scheduled.yml").read_text(encoding="utf-8")
         backup = (ROOT / ".github/workflows/rasd-schedule-backup.yml").read_text(encoding="utf-8")
-        self.assertIn("7,18,37,48 * * * *", native)
+        # 2026-12-09: the interval slots moved to the Cloudflare cron worker;
+        # this workflow keeps no GitHub cron of its own.
+        self.assertNotIn("    - cron:", native)
         self.assertIn("0 19,20 * * *", native)
         self.assertIn("13,43 * * * *", backup)
 
