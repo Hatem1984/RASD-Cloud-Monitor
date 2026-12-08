@@ -6,9 +6,10 @@ on:
       - main # protected send still requires exact owner push commit signal
   workflow_dispatch:  # Safe GitHub-hosted preview only: no credentials, no email
   schedule:
-    # Off-peak redundant slots: two independent opportunities per 30m window.
-    # GitHub scheduling is best effort; private CAS prevents duplicate email.
-    - cron: '7,18,37,48 * * * *'
+    # DISABLED 2026-12-09: the Cloudflare cron worker (0 * * * *) is now the
+    # single interval trigger, so these GitHub slots would only duplicate it.
+    # Kept commented (not deleted) so the interval schedule is one uncomment away.
+    # - cron: '7,18,37,48 * * * *'
     # 22:00 Africa/Cairo is 19:00 UTC in summer or 20:00 UTC in winter.
     # 22:00 interval trigger is skipped by runner to avoid competing mail.
     - cron: '0 19,20 * * *'
