@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "scope": "Egyptian Ministry of Planning - publicly published news only",
   "keywords": [
     "وزارة التخطيط",
@@ -150,6 +150,134 @@
       "allowed_article_hosts": [
         "www.alnaharegypt.com",
         "alnaharegypt.com"
+      ]
+    },
+    {
+      "id": "aawsat",
+      "name": "Asharq Al-Awsat Arabic native RSS",
+      "url": "https://aawsat.com/feed",
+      "allowed_article_hosts": [
+        "aawsat.com"
+      ]
+    },
+    {
+      "id": "cnnarabic",
+      "name": "CNN Arabic native RSS",
+      "url": "https://arabic.cnn.com/api/v1/rss/rss.xml",
+      "allowed_article_hosts": [
+        "arabic.cnn.com"
+      ]
+    },
+    {
+      "id": "bbcarabic",
+      "name": "BBC Arabic native RSS",
+      "url": "https://feeds.bbci.co.uk/arabic/rss.xml",
+      "allowed_article_hosts": [
+        "www.bbc.com"
+      ]
+    },
+    {
+      "id": "aljazeera_ar",
+      "name": "Al Jazeera Arabic native RSS",
+      "url": "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9",
+      "allowed_article_hosts": [
+        "www.aljazeera.net"
+      ]
+    },
+    {
+      "id": "khaleejtimes_business",
+      "name": "Khaleej Times Business native RSS",
+      "url": "https://www.khaleejtimes.com/api/v1/collections/business.rss",
+      "allowed_article_hosts": [
+        "www.khaleejtimes.com"
+      ]
+    },
+    {
+      "id": "khaleejtimes_top",
+      "name": "Khaleej Times Top Section native RSS",
+      "url": "https://www.khaleejtimes.com/api/v1/collections/top-section.rss",
+      "allowed_article_hosts": [
+        "www.khaleejtimes.com"
+      ]
+    },
+    {
+      "id": "bbcworld",
+      "name": "BBC World native RSS",
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "allowed_article_hosts": [
+        "www.bbc.co.uk"
+      ]
+    },
+    {
+      "id": "aljazeera_en",
+      "name": "Al Jazeera English native RSS",
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "allowed_article_hosts": [
+        "www.aljazeera.com"
+      ]
+    },
+    {
+      "id": "guardian_world",
+      "name": "The Guardian World native RSS",
+      "url": "https://www.theguardian.com/world/rss",
+      "allowed_article_hosts": [
+        "www.theguardian.com"
+      ]
+    },
+    {
+      "id": "npr_world",
+      "name": "NPR World native RSS",
+      "url": "https://feeds.npr.org/1004/rss.xml",
+      "allowed_article_hosts": [
+        "www.npr.org"
+      ]
+    },
+    {
+      "id": "un_news",
+      "name": "UN News native RSS",
+      "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
+      "allowed_article_hosts": [
+        "news.un.org"
+      ]
+    },
+    {
+      "id": "cnbc_top",
+      "name": "CNBC Top News native RSS",
+      "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+      "allowed_article_hosts": [
+        "www.cnbc.com"
+      ]
+    },
+    {
+      "id": "techcrunch",
+      "name": "TechCrunch native RSS",
+      "url": "https://techcrunch.com/feed/",
+      "allowed_article_hosts": [
+        "techcrunch.com"
+      ]
+    },
+    {
+      "id": "arstechnica",
+      "name": "Ars Technica native RSS",
+      "url": "https://feeds.arstechnica.com/arstechnica/index",
+      "allowed_article_hosts": [
+        "arstechnica.com"
+      ]
+    },
+    {
+      "id": "huggingface_blog",
+      "name": "Hugging Face Blog native RSS",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "allowed_article_hosts": [
+        "huggingface.co"
+      ]
+    },
+    {
+      "id": "arxiv_cs_ai",
+      "name": "arXiv cs.AI native RSS",
+      "url": "https://export.arxiv.org/rss/cs.AI",
+      "allowed_article_hosts": [
+        "arxiv.org"
       ]
     }
   ],

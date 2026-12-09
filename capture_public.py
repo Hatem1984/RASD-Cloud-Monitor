@@ -28,6 +28,21 @@ APPROVED_PUBLISHERS = {
     "shorouknews.com": frozenset({"www.shorouknews.com"}),
     "alborsaanews.com": frozenset({"alborsaanews.com", "www.alborsaanews.com"}),
     "masrawy.com": frozenset({"www.masrawy.com", "masrawy.com"}),
+    "aawsat.com": frozenset({"aawsat.com"}),
+    "cnn.com": frozenset({"arabic.cnn.com"}),
+    "bbc.com": frozenset({"www.bbc.com"}),
+    "bbc.co.uk": frozenset({"www.bbc.co.uk"}),
+    "aljazeera.net": frozenset({"www.aljazeera.net"}),
+    "aljazeera.com": frozenset({"www.aljazeera.com"}),
+    "khaleejtimes.com": frozenset({"www.khaleejtimes.com"}),
+    "theguardian.com": frozenset({"www.theguardian.com"}),
+    "npr.org": frozenset({"www.npr.org"}),
+    "un.org": frozenset({"news.un.org"}),
+    "cnbc.com": frozenset({"www.cnbc.com"}),
+    "techcrunch.com": frozenset({"techcrunch.com"}),
+    "arstechnica.com": frozenset({"arstechnica.com"}),
+    "huggingface.co": frozenset({"huggingface.co"}),
+    "arxiv.org": frozenset({"arxiv.org"}),
 }
 # An official Ministry programme may be named without the word "planning".
 # These exact topics preserve the narrow ministry brief and exclude generic economy news.

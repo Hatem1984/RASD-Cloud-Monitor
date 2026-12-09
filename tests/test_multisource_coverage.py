@@ -34,7 +34,7 @@ def feed_xml(url: str, *, title=HEADLINE, published=PUBLISHED) -> bytes:
 
 
 class OriginalPublisherExpansionTests(unittest.TestCase):
-    def test_fourteen_reviewed_native_feed_endpoints(self):
+    def test_thirty_reviewed_native_feed_endpoints(self):
         self.assertEqual(set(APPROVED_FEED_URLS), {
             "https://hapijournal.com/feed/",
             "https://almessa.gomhuriaonline.com/feed/",
@@ -50,6 +50,22 @@ class OriginalPublisherExpansionTests(unittest.TestCase):
             "https://www.masrawy.com/rss/feed/35/%D8%A3%D8%AE%D8%A8%D8%A7%D8%B1%20%D9%85%D8%B5%D8%B1-%D8%B3%D9%8A%D8%A7%D8%B3%D8%A9",
             "https://www.shorouknews.com/Economy/rss",
             "https://alborsaanews.com/category/%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%89/feed",
+            "https://aawsat.com/feed",
+            "https://arabic.cnn.com/api/v1/rss/rss.xml",
+            "https://feeds.bbci.co.uk/arabic/rss.xml",
+            "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9",
+            "https://www.khaleejtimes.com/api/v1/collections/business.rss",
+            "https://www.khaleejtimes.com/api/v1/collections/top-section.rss",
+            "https://feeds.bbci.co.uk/news/world/rss.xml",
+            "https://www.aljazeera.com/xml/rss/all.xml",
+            "https://www.theguardian.com/world/rss",
+            "https://feeds.npr.org/1004/rss.xml",
+            "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
+            "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+            "https://techcrunch.com/feed/",
+            "https://feeds.arstechnica.com/arstechnica/index",
+            "https://huggingface.co/blog/feed.xml",
+            "https://export.arxiv.org/rss/cs.AI",
         })
         self.assertEqual({f["url"] for f in ALL_CONFIG["feeds"]},
                          {"https://hapijournal.com/feed/",
