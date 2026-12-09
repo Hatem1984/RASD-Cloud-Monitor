@@ -23,6 +23,20 @@ from rasd_daily_grid_extractor import (
     extract_sent_grid_originals, is_interval_ministry_grid,
 )
 
+HOURLY_REPORT_MIME = (
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+# Hourly alerts carry a Cairo date+hour stamp since 9 Dec 2026 so a phone never
+# overwrites one download with the next. Archived mail keeps the legacy name.
+HOURLY_ATTACHMENT_NAME = re.compile(
+    r"RASD-News-With-Original-Screenshots(?:-\d{4}-\d{2}-\d{2}-\d{4})?\.docx")
+
+
+def is_hourly_report_attachment(part) -> bool:
+    """Accept the stamped delivery name and every archived unstamped name."""
+    return (part.get_content_disposition() == "attachment"
+            and HOURLY_ATTACHMENT_NAME.fullmatch(part.get_filename() or "") is not None
+            and part.get_content_type() == HOURLY_REPORT_MIME)
+
 
 def sent_mailbox(client) -> None:
     status, items = client.list()
@@ -80,10 +94,7 @@ def original_sent_word(client, message_id: str, sender: str,
         raise RuntimeError("daily_sent_attachment_missing")
     attachments = [
         part.get_payload(decode=True) for part in msg.walk()
-        if part.get_content_disposition() == "attachment"
-        and part.get_filename() == "RASD-News-With-Original-Screenshots.docx"
-        and part.get_content_type() ==
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        if is_hourly_report_attachment(part)
     ]
     if (len(attachments) != 1 or not isinstance(attachments[0], bytes)
             or not 3000 <= len(attachments[0]) <= max_bytes):
