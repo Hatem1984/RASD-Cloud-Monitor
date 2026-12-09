@@ -48,9 +48,28 @@ jobs:
               with OP.open(urllib.request.Request(u, headers=UA), timeout=15) as r:
                   return r.read(lim)
 
-          def probe(u, hosts):
+          def resolve(u, depth=0):
+              if depth > 3:
+                  return None
               try:
-                  data = get(u)
+                  with OP.open(urllib.request.Request(u, headers=UA), timeout=15) as r:
+                      return u
+              except urllib.error.HTTPError as e:
+                  loc = e.headers.get('Location') if e.headers else None
+                  if e.code in (301, 302, 303, 307, 308) and loc:
+                      return resolve(urljoin(u, loc), depth + 1)
+                  return None
+              except Exception:
+                  return None
+
+          def probe(u, hosts, follow=True):
+              target = u
+              if follow:
+                  r = resolve(u)
+                  if r and r != u:
+                      target = r
+              try:
+                  data = get(target)
               except urllib.error.HTTPError as e:
                   return 'http%d' % e.code
               except Exception as e:
@@ -64,18 +83,23 @@ jobs:
               items = root.findall('./channel/item')
               if not items:
                   return 'noitems'
-              if not hosts:
+              if isinstance(hosts, dict):
+                  feed = hosts
+                  feed['url'] = target
+              else:
+                  feed = {"id": "x", "url": target, "allowed_article_hosts": hosts}
+              if not feed.get('allowed_article_hosts'):
                   hosts = sorted({urlsplit((i.findtext('link') or '').strip()).hostname or '' for i in items} - {''})
-              feed = {"id": "x", "url": u, "allowed_article_hosts": hosts}
+                  feed['allowed_article_hosts'] = hosts
               try:
                   n, m = monitor.parse_rss(data, feed, KW, datetime.now(timezone.utc), 72, require_complete_items=True)
               except Exception as e:
                   return str(e)[:60]
-              return 'PASS items=%d links=%d matches=%d hosts=%s' % (len(items), n, len(m), ','.join(hosts))
+              return 'PASS target=%s items=%d links=%d matches=%d hosts=%s' % (target, len(items), n, len(m), ','.join(feed['allowed_article_hosts']))
 
           lines = []
           with ThreadPoolExecutor(8) as ex:
-              futs = [(f['id'], ex.submit(probe, f['url'], f['allowed_article_hosts'])) for f in CFG['feeds']]
+              futs = [(f['id'], ex.submit(probe, f['url'], f, None)) for f in CFG['feeds']]
               for fid, fu in futs:
                   lines.append('CONFIG ' + fid + ' ' + fu.result())
 
@@ -104,7 +128,9 @@ jobs:
                           out.append(urljoin(s, a.group(1)))
               for m in re.finditer(r'href=["\']([^"\']*(?:rss|feed)[^"\']*)["\']', html, re.I):
                   out.append(urljoin(s, m.group(1)))
-              for p in ('/feed/', '/rss', '/rss.xml', '/feed', '/rss/', '/rss.aspx'):
+              for p in ('/feed/', '/rss', '/rss.xml', '/feed', '/rss/', '/rss.aspx', '/rss2', '/feed.xml',
+                        '/index.rss', '/rss/news', '/news/rss', '/ar/rss', '/rss/1', '/xml/rss', '/feeds/',
+                        '/atom.xml', '/feed/rss', '/rss/latest', '/api/rss'):
                   out.append(urljoin(s, p))
               return out
 
@@ -112,9 +138,9 @@ jobs:
           with ThreadPoolExecutor(8) as ex:
               for found in ex.map(discover, SITES):
                   cands.update(found)
-          cands = sorted(c for c in cands if c.startswith('https://') and len(c) < 200)[:120]
+          cands = sorted(c for c in cands if c.startswith('https://') and len(c) < 200)[:200]
           with ThreadPoolExecutor(8) as ex:
-              results = list(ex.map(lambda u: probe(u, None), cands))
+              results = list(ex.map(lambda u: probe(u, None, True), cands))
           for u, r in zip(cands, results):
               lines.append('CAND ' + u + ' ' + r)
 
