@@ -1,17 +1,39 @@
 """Private DOCX-to-PDF conversion for report email; no network or delivery."""
 from __future__ import annotations
 
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 from zipfile import ZipFile
+from zoneinfo import ZoneInfo
 
 from docx import Document
 from PIL import Image
 
 MAX_PAIR_BYTES = 17_000_000  # conservative bound before MIME base64 overhead
+
+HOURLY_REPORT_STEM = "RASD-News-With-Original-Screenshots"
+CAIRO = ZoneInfo("Africa/Cairo")
+
+
+def delivered_filename(filename: str, *, now: datetime | None = None) -> str:
+    """Stamp the hourly report's delivery name with its Cairo date and hour.
+
+    Every hourly alert carries the same Word and PDF, so an unstamped name makes
+    a phone overwrite one download or reopen an older copy of the same name.
+    Only the delivery name changes; the document bytes and the subject do not.
+    """
+    path = Path(filename)
+    if path.stem != HOURLY_REPORT_STEM:
+        return path.name
+    moment = now or datetime.now(CAIRO)
+    if moment.tzinfo is None:
+        raise ValueError("delivered_filename_requires_timezone")
+    return (f"{HOURLY_REPORT_STEM}-"
+            f"{moment.astimezone(CAIRO):%Y-%m-%d-%H%M}{path.suffix}")
 
 
 def _run(args: list[str], timeout: int = 90) -> bytes:
@@ -83,8 +105,9 @@ def attach_report_pair(message, word: bytes, filename: str,
         original, pdf = prepared_pair
         if original != word or not pdf.startswith(b"%PDF-") or len(word) + len(pdf) > MAX_PAIR_BYTES:
             raise RuntimeError("report_pdf_integrity_hold")
+    name = delivered_filename(filename)
     message.add_attachment(word, maintype="application",
                            subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
-                           filename=filename)
+                           filename=name)
     message.add_attachment(pdf, maintype="application", subtype="pdf",
-                           filename=Path(filename).with_suffix(".pdf").name)
+                           filename=Path(name).with_suffix(".pdf").name)
