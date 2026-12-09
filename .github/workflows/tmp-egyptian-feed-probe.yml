@@ -14,11 +14,24 @@ jobs:
       - name: Probe feeds with production rules
         run: |
           python3 - <<'PY'
-          import json, re, sys, urllib.request, urllib.error
+          import json, re, sys, traceback, urllib.request, urllib.error
           import xml.etree.ElementTree as ET
+          from concurrent.futures import ThreadPoolExecutor
           from urllib.parse import urljoin, urlsplit
           from datetime import datetime, timezone
           sys.path.insert(0, '.')
+
+          def _fatal(t, v, tb):
+              txt = ''.join(traceback.format_exception(t, v, tb))
+              try:
+                  open('probe-results.txt', 'w', encoding='utf-8').write('FATAL\n' + txt)
+              except Exception:
+                  pass
+              print('::error::FATAL ' + txt.replace('\n', ' | ')[:900])
+              sys.exit(0)
+
+          sys.excepthook = _fatal
+
           import monitor
 
           CFG = json.load(open('sources_newsroom_active.json', encoding='utf-8'))
@@ -28,10 +41,11 @@ jobs:
           class NR(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *a, **k):
                   return None
+
           OP = urllib.request.build_opener(NR)
 
           def get(u, lim=1500001):
-              with OP.open(urllib.request.Request(u, headers=UA), timeout=20) as r:
+              with OP.open(urllib.request.Request(u, headers=UA), timeout=15) as r:
                   return r.read(lim)
 
           def probe(u, hosts):
@@ -60,9 +74,10 @@ jobs:
               return 'PASS items=%d links=%d matches=%d hosts=%s' % (len(items), n, m, ','.join(hosts))
 
           lines = []
-          for f in CFG['feeds']:
-              r = probe(f['url'], f['allowed_article_hosts'])
-              lines.append(('CONFIG ' + f['id'] + ' ' + f['url'] + ' ' + r))
+          with ThreadPoolExecutor(8) as ex:
+              futs = [(f['id'], ex.submit(probe, f['url'], f['allowed_article_hosts'])) for f in CFG['feeds']]
+              for fid, fu in futs:
+                  lines.append('CONFIG ' + fid + ' ' + fu.result())
 
           SITES = ["https://www.youm7.com/", "https://www.elwatannews.com/", "https://www.dostor.org/",
                    "https://www.bankygate.com/", "https://amwalalghad.com/", "https://www.mubasher.info/",
@@ -73,42 +88,53 @@ jobs:
                    "https://www.moneymaker.news/", "https://www.enterprise.press/", "https://www.arabfinance.com/",
                    "https://economyplusme.com/", "https://www.al-ain.com/", "https://www.eleconomista.com.eg/",
                    "https://www.soutalomma.com/", "https://www.daralmaref.com/", "https://www.forbesmiddleeast.com/ar/",
-                   "https://www.argaam.com/ar", "https://www.zawya.com/", "https://www.alborsaanews.com/",
-                   "https://www.soutalomma.com/"]
-          cands = {}
-          for s in SITES:
+                   "https://www.argaam.com/ar", "https://www.zawya.com/", "https://www.alborsaanews.com/"]
+
+          def discover(s):
               try:
                   html = get(s, 2000000).decode('utf-8', 'replace')
               except Exception:
-                  continue
+                  return []
+              out = []
               for m in re.finditer(r'<link[^>]+>', html, re.I):
                   t = m.group(0)
                   if re.search(r'(rss|atom)\+xml', t, re.I):
                       a = re.search(r'href=["\']([^"\']+)', t)
                       if a:
-                          cands.setdefault(urljoin(s, a.group(1)), None)
+                          out.append(urljoin(s, a.group(1)))
               for m in re.finditer(r'href=["\']([^"\']*(?:rss|feed)[^"\']*)["\']', html, re.I):
-                  cands.setdefault(urljoin(s, m.group(1)), None)
+                  out.append(urljoin(s, m.group(1)))
               for p in ('/feed/', '/rss', '/rss.xml', '/feed', '/rss/', '/rss.aspx'):
-                  cands.setdefault(urljoin(s, p), None)
-          for u in sorted(c for c in cands if c.startswith('https://') and len(c) < 200):
-              lines.append('CAND ' + u + ' ' + probe(u, None))
+                  out.append(urljoin(s, p))
+              return out
+
+          cands = set()
+          with ThreadPoolExecutor(8) as ex:
+              for found in ex.map(discover, SITES):
+                  cands.update(found)
+          cands = sorted(c for c in cands if c.startswith('https://') and len(c) < 200)[:120]
+          with ThreadPoolExecutor(8) as ex:
+              results = list(ex.map(lambda u: probe(u, None), cands))
+          for u, r in zip(cands, results):
+              lines.append('CAND ' + u + ' ' + r)
 
           open('probe-results.txt', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
           passes = [l for l in lines if ' PASS ' in l]
+          fails = [l for l in lines if ' PASS ' not in l]
           for l in passes[:10]:
               print('::notice::' + l)
-          fails = [l for l in lines if ' PASS ' not in l]
           for l in fails[:10]:
               print('::error::' + l)
           print('total=%d pass=%d fail=%d' % (len(lines), len(passes), len(fails)))
           PY
       - name: Publish results
+        if: always()
         run: |
           set -euo pipefail
+          test -f probe-results.txt || echo "no results file" > probe-results.txt
           git config user.name "rasd-agent"
           git config user.email "rasd-agent@users.noreply.github.com"
-          git checkout -b feed-probe
-          git add probe-results.txt
-          git commit -m "Egyptian feed probe results"
+          git checkout -B feed-probe
+          git add -f probe-results.txt
+          git commit -m "Egyptian feed probe results" || true
           git push origin HEAD:refs/heads/feed-probe
