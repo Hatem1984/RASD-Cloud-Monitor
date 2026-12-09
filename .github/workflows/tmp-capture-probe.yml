@@ -1,0 +1,90 @@
+name: tmp-capture-probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install browser
+        run: |
+          pip install --quiet playwright Pillow
+          python -m playwright install --with-deps chromium
+      - name: Capture one live article per new publisher
+        run: |
+          python3 - <<'PY'
+          import json, sys, traceback
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from xml.etree import ElementTree as ET
+          sys.path.insert(0, '.')
+
+          def _fatal(t, v, tb):
+              txt = ''.join(traceback.format_exception(t, v, tb))
+              try:
+                  open('capture-results.txt', 'w', encoding='utf-8').write('FATAL\n' + txt)
+              except Exception:
+                  pass
+              print('::error::FATAL ' + txt.replace('\n', ' | ')[:900])
+              sys.exit(0)
+
+          sys.excepthook = _fatal
+
+          import monitor
+          from cloud_proof_report import proof_capture
+
+          cfg = json.load(open('sources_newsroom_active.json', encoding='utf-8'))
+          NEW = ['aawsat', 'cnnarabic', 'bbcarabic', 'aljazeera_ar', 'khaleejtimes_business',
+                 'khaleejtimes_top', 'bbcworld', 'aljazeera_en', 'guardian_world', 'npr_world',
+                 'un_news', 'cnbc_top', 'techcrunch', 'arstechnica', 'huggingface_blog', 'arxiv_cs_ai']
+          lines = []
+          with TemporaryDirectory() as td:
+              for fid in NEW:
+                  feed = next((x for x in cfg['feeds'] if x['id'] == fid), None)
+                  if feed is None:
+                      lines.append(fid + ' MISSING')
+                      continue
+                  try:
+                      data = monitor.read_feed(feed['url'], cfg['max_feed_bytes'])
+                      root = ET.fromstring(data)
+                      pick = None
+                      for it in root.findall('./channel/item'):
+                          link = (it.findtext('link') or '').strip()
+                          title = (it.findtext('title') or '').strip()
+                          if link and title and monitor.is_publisher_link(link, feed['allowed_article_hosts']):
+                              pick = (link, title)
+                              break
+                      if pick is None:
+                          lines.append(fid + ' NO_ITEM')
+                          continue
+                      url, title = pick
+                      article = {'url': url, 'headline': title,
+                                 'id': monitor.article_id(url), 'source': feed['name']}
+                      res = proof_capture(article, cfg['feeds'], Path(td) / (fid + '.jpg'))
+                      lines.append('%s %s %s %s' % (fid, res.get('status'), res.get('reason', ''), url))
+                  except Exception as e:
+                      lines.append('%s ERROR %s %s' % (fid, type(e).__name__, str(e)[:70]))
+
+          open('capture-results.txt', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+          verified = [l for l in lines if l.split(' ')[1:2] == ['verified']]
+          for l in lines[:10]:
+              print(('::notice::' if l in verified else '::error::') + l)
+          print('total=%d verified=%d' % (len(lines), len(verified)))
+          PY
+      - name: Publish results
+        if: always()
+        run: |
+          set -euo pipefail
+          test -f capture-results.txt || echo "no results file" > capture-results.txt
+          git config user.name "rasd-agent"
+          git config user.email "rasd-agent@users.noreply.github.com"
+          git checkout -B capture-probe
+          git add -f capture-results.txt
+          git commit -m "Capture probe results" || true
+          git push origin HEAD:refs/heads/capture-probe-${{ github.run_id }}
