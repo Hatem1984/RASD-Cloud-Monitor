@@ -38,6 +38,11 @@ jobs:
 
           import monitor
           from capture_public import APPROVED_PUBLISHERS, allowed_url, capture_publisher, original_headline_matches
+          import capture_public
+          # TEST HARNESS ONLY: skip the planning gate so the capture mechanics
+          # (page load, H1 match, viewport, screenshot, image QA) can be tested
+          # for publishers that have no ministry article of their own yet.
+          capture_public.is_planning_publisher_page = lambda title, body: True
 
           cfg = json.load(open('sources_newsroom_active.json', encoding='utf-8'))
           NEW = ['aawsat', 'cnnarabic', 'bbcarabic', 'aljazeera_ar', 'khaleejtimes_business',
