@@ -71,7 +71,7 @@ jobs:
                   n, m = monitor.parse_rss(data, feed, KW, datetime.now(timezone.utc), 72, require_complete_items=True)
               except Exception as e:
                   return str(e)[:60]
-              return 'PASS items=%d links=%d matches=%d hosts=%s' % (len(items), n, m, ','.join(hosts))
+              return 'PASS items=%d links=%d matches=%d hosts=%s' % (len(items), n, len(m), ','.join(hosts))
 
           lines = []
           with ThreadPoolExecutor(8) as ex:
