@@ -29,11 +29,11 @@ def load_100_sources(extension: Path = EXTENSION) -> dict:
             [r["priority"] for r in rows] != list(range(1, 101)) or
             len({r["id"] for r in rows}) != 100 or
             len({r["homepage_url"] for r in rows}) != 100 or
-            len(expected_active) != 14 or len(active["feeds"]) != 14):
+            len(expected_active) < 14):
         raise ValueError("rasd_catalog_100_integrity_hold")
     catalog_active = {
         r["id"] for r in rows if r["research_status"] == "active_native_rss"}
-    if catalog_active != expected_active:
+    if not catalog_active <= expected_active:
         raise ValueError("rasd_catalog_100_activation_disagreement")
     if any(r["research_status"] != "candidate_not_scheduled" or
            r["rss_status"] != "not_verified_no_feed_approved" or

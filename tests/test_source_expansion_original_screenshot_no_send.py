@@ -23,7 +23,7 @@ ORIGINAL="https://www.alnaharegypt.com/1205331"
 class NativeNaharAndOriginalPhotoNoSend(unittest.TestCase):
     def test_fourteenth_publisher_approved_explicitly(self):
         config=json.loads((ROOT/"sources_newsroom_active.json").read_text("utf-8"))
-        self.assertEqual(len(config["feeds"]),14)
+        self.assertEqual(len(config["feeds"]),30)
         feed=next(x for x in config["feeds"] if x["id"]=="alnaharegypt")
         self.assertIn(feed["url"],APPROVED_FEED_URLS)
         self.assertTrue(allowed_url(ORIGINAL,"alnaharegypt.com"))

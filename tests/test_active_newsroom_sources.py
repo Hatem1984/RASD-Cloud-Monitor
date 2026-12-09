@@ -25,10 +25,15 @@ class ActiveNewsroomProfile(unittest.TestCase):
         self.assertEqual(active["feeds"][2:3], s["feeds"])
         self.assertEqual(active["feeds"][3]["id"], "alborsa")
         self.assertEqual([x["id"] for x in active["feeds"]],
-                         ["hapi", "almasryalyoum", "shorouk", "alborsa", "masrawy"] + ['almessa', 'elbalad', 'vetogate', 'dailynewsegypt', 'egyptindependent', 'egyptianstreets', 'skynewsarabia', 'inp_official', 'alnaharegypt'])
+                         ["hapi", "almasryalyoum", "shorouk", "alborsa", "masrawy"] + ['almessa', 'elbalad', 'vetogate', 'dailynewsegypt', 'egyptindependent', 'egyptianstreets', 'skynewsarabia', 'inp_official', 'alnaharegypt',
+                          'aawsat', 'cnnarabic', 'bbcarabic', 'aljazeera_ar',
+                          'khaleejtimes_business', 'khaleejtimes_top', 'bbcworld',
+                          'aljazeera_en', 'guardian_world', 'npr_world', 'un_news',
+                          'cnbc_top', 'techcrunch', 'arstechnica', 'huggingface_blog',
+                          'arxiv_cs_ai'])
         self.assertEqual(active["recent_hours"], a["recent_hours"])
         self.assertEqual(active["max_feed_bytes"], a["max_feed_bytes"])
-        self.assertEqual(len(active["feeds"]), 14)
+        self.assertEqual(len(active["feeds"]), 30)
         self.assertEqual(active["feeds"][4]["id"], "masrawy")
         for item in active["feeds"]:
             self.assertIn(item["url"], APPROVED_FEED_URLS)
@@ -38,7 +43,12 @@ class ActiveNewsroomProfile(unittest.TestCase):
                            "almasryalyoum.com", "www.almasryalyoum.com",
                            "www.shorouknews.com", "www.alborsaanews.com",
                            "alborsaanews.com", "masrawy.com",
-                           "www.masrawy.com", "almessa.gomhuriaonline.com", "www.elbalad.news", "www.vetogate.com", "www.dailynewsegypt.com", "dailynewsegypt.com", "www.egyptindependent.com", "enterpriseam.com", "egyptianstreets.com", "www.skynewsarabia.com", "inp.edu.eg", "www.alnaharegypt.com", "alnaharegypt.com"}
+                           "www.masrawy.com", "almessa.gomhuriaonline.com", "www.elbalad.news", "www.vetogate.com", "www.dailynewsegypt.com", "dailynewsegypt.com", "www.egyptindependent.com", "enterpriseam.com", "egyptianstreets.com", "www.skynewsarabia.com", "inp.edu.eg", "www.alnaharegypt.com", "alnaharegypt.com",
+                           "aawsat.com", "arabic.cnn.com", "www.bbc.com",
+                           "www.aljazeera.net", "www.khaleejtimes.com", "www.bbc.co.uk",
+                           "www.aljazeera.com", "www.theguardian.com", "www.npr.org",
+                           "news.un.org", "www.cnbc.com", "techcrunch.com",
+                           "arstechnica.com", "huggingface.co", "arxiv.org"}
                 for domain in item["allowed_article_hosts"]))
 
     def test_original_shorouk_page_is_an_approved_newsroom_publisher(self):
@@ -51,7 +61,7 @@ class ActiveNewsroomProfile(unittest.TestCase):
     def test_no_railway_dependency_or_unreviewed_external_feed(self):
         active = json.loads((ROOT / "sources_newsroom_active.json").read_text(encoding="utf-8"))
         self.assertNotIn("railway", json.dumps(active).lower())
-        self.assertEqual(len({x["url"] for x in active["feeds"]}), 14)
+        self.assertEqual(len({x["url"] for x in active["feeds"]}), 30)
 
 
 if __name__ == "__main__":
