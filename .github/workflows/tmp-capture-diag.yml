@@ -1,0 +1,134 @@
+name: tmp-capture-diag
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install browser
+        run: |
+          pip install --quiet playwright Pillow
+          python -m playwright install --with-deps chromium
+      - name: Egyptian capture sweep and hapi diagnosis
+        run: |
+          python3 - <<'PY'
+          import json, sys, traceback, urllib.request, urllib.error
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from xml.etree import ElementTree as ET
+          sys.path.insert(0, '.')
+
+          def _fatal(t, v, tb):
+              txt = ''.join(traceback.format_exception(t, v, tb))
+              try:
+                  Path('diag-results.txt').write_text('FATAL\n' + txt, encoding='utf-8')
+              except Exception:
+                  pass
+              print('::error::FATAL ' + txt.replace('\n', ' | ')[:900])
+              sys.exit(0)
+
+          sys.excepthook = _fatal
+
+          import monitor
+          import capture_public
+          from capture_public import APPROVED_PUBLISHERS, allowed_url, capture_publisher, original_headline_matches
+          capture_public.is_planning_publisher_page = lambda title, body: True
+
+          cfg = json.load(open('sources_newsroom_active.json', encoding='utf-8'))
+          EG = ['hapi', 'almasryalyoum', 'shorouk', 'alborsa', 'masrawy', 'almessa', 'elbalad',
+                'vetogate', 'dailynewsegypt', 'egyptindependent', 'egyptianstreets',
+                'skynewsarabia', 'inp_official', 'alnaharegypt']
+          lines = []
+
+          def first_article(feed):
+              data = monitor.read_feed(feed['url'], cfg['max_feed_bytes'])
+              root = ET.fromstring(data)
+              for it in root.findall('./channel/item'):
+                  link = (it.findtext('link') or '').strip()
+                  title = (it.findtext('title') or '').strip()
+                  if link and title and monitor.is_publisher_link(link, feed['allowed_article_hosts']):
+                      return link, title
+              return None, None
+
+          with TemporaryDirectory() as td:
+              for fid in EG:
+                  feed = next((x for x in cfg['feeds'] if x['id'] == fid), None)
+                  if feed is None:
+                      lines.append(fid + ' MISSING')
+                      continue
+                  try:
+                      url, title = first_article(feed)
+                      if not url:
+                          lines.append(fid + ' NO_ITEM')
+                          continue
+                      publisher = next((n for n in APPROVED_PUBLISHERS if allowed_url(url, n)), None)
+                      res = capture_publisher(url, publisher, Path(td) / (fid + '.jpg'))
+                      size = (Path(td) / (fid + '.jpg')).stat().st_size if (Path(td) / (fid + '.jpg')).is_file() else 0
+                      hl = original_headline_matches(title, res.get('original_headline'))
+                      lines.append('%s %s %s headline_ok=%s bytes=%d url=%s' % (
+                          fid, 'OK' if res.get('ok') else 'FAIL', res.get('reason', ''), hl, size, url))
+                  except Exception as e:
+                      lines.append('%s ERROR %s %s' % (fid, type(e).__name__, str(e)[:70]))
+
+          # hapi diagnosis: what does hapi answer, and to whom?
+          hapi = next(x for x in cfg['feeds'] if x['id'] == 'hapi')
+          hurl, htitle = first_article(hapi)
+          lines.append('HAPI_URL ' + str(hurl))
+          try:
+              req = urllib.request.Request(hurl, headers={'User-Agent': 'RASD-Cloud-Public-Monitor/0.1'})
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  body = r.read(4000).decode('utf-8', 'replace')
+                  lines.append('HAPI_URLLIB status=%d len4k=%d challenge=%s' % (
+                      r.status, len(body),
+                      any(w in body[:2000].lower() for w in capture_public.CHALLENGE_WORDS)))
+          except urllib.error.HTTPError as e:
+              lines.append('HAPI_URLLIB http%d' % e.code)
+          except Exception as e:
+              lines.append('HAPI_URLLIB ' + type(e).__name__)
+
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(headless=True, args=['--no-sandbox', '--disable-dev-shm-usage'])
+              for label, ua in (('default_ua', None),
+                                ('chrome_ua', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')):
+                  kw = {'viewport': {'width': 1200, 'height': 900}, 'locale': 'ar-EG'}
+                  if ua:
+                      kw['user_agent'] = ua
+                  ctx = browser.new_context(**kw)
+                  page = ctx.new_page()
+                  try:
+                      resp = page.goto(hurl, wait_until='domcontentloaded', timeout=30000)
+                      status = None if resp is None else resp.status
+                      body = page.locator('body').inner_text(timeout=10000)[:400].lower()
+                      lines.append('HAPI_PW %s status=%s challenge=%s title=%s' % (
+                          label, status,
+                          any(w in body for w in capture_public.CHALLENGE_WORDS),
+                          (page.title() or '')[:50].replace(' ', '_')))
+                  except Exception as e:
+                      lines.append('HAPI_PW %s ERROR %s' % (label, type(e).__name__))
+                  ctx.close()
+              browser.close()
+
+          Path('diag-results.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+          for l in lines[:10]:
+              print(('::notice::' if ' OK ' in l else '::error::') + l)
+          print('lines=%d' % len(lines))
+          PY
+      - name: Publish results
+        if: always()
+        run: |
+          set -euo pipefail
+          test -f diag-results.txt || echo "no results file" > diag-results.txt
+          git config user.name "rasd-agent"
+          git config user.email "rasd-agent@users.noreply.github.com"
+          git checkout -B diag-probe
+          git add -f diag-results.txt
+          git commit -m "Egyptian capture diagnosis" || true
+          git push origin HEAD:refs/heads/diag-probe-${{ github.run_id }}
