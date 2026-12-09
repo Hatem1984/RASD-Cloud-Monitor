@@ -1,0 +1,114 @@
+name: tmp-egyptian-feed-probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Probe feeds with production rules
+        run: |
+          python3 - <<'PY'
+          import json, re, sys, urllib.request, urllib.error
+          import xml.etree.ElementTree as ET
+          from urllib.parse import urljoin, urlsplit
+          from datetime import datetime, timezone
+          sys.path.insert(0, '.')
+          import monitor
+
+          CFG = json.load(open('sources_newsroom_active.json', encoding='utf-8'))
+          KW = CFG['keywords']
+          UA = {"User-Agent": "RASD-Cloud-Public-Monitor/0.1"}
+
+          class NR(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *a, **k):
+                  return None
+          OP = urllib.request.build_opener(NR)
+
+          def get(u, lim=1500001):
+              with OP.open(urllib.request.Request(u, headers=UA), timeout=20) as r:
+                  return r.read(lim)
+
+          def probe(u, hosts):
+              try:
+                  data = get(u)
+              except urllib.error.HTTPError as e:
+                  return 'http%d' % e.code
+              except Exception as e:
+                  return type(e).__name__
+              try:
+                  root = ET.fromstring(data)
+              except Exception:
+                  return 'xml'
+              if root.tag.rsplit('}', 1)[-1] != 'rss':
+                  return 'not_rss'
+              items = root.findall('./channel/item')
+              if not items:
+                  return 'noitems'
+              if not hosts:
+                  hosts = sorted({urlsplit((i.findtext('link') or '').strip()).hostname or '' for i in items} - {''})
+              feed = {"id": "x", "url": u, "allowed_article_hosts": hosts}
+              try:
+                  n, m = monitor.parse_rss(data, feed, KW, datetime.now(timezone.utc), 72, require_complete_items=True)
+              except Exception as e:
+                  return str(e)[:60]
+              return 'PASS items=%d links=%d matches=%d hosts=%s' % (len(items), n, m, ','.join(hosts))
+
+          lines = []
+          for f in CFG['feeds']:
+              r = probe(f['url'], f['allowed_article_hosts'])
+              lines.append(('CONFIG ' + f['id'] + ' ' + f['url'] + ' ' + r))
+
+          SITES = ["https://www.youm7.com/", "https://www.elwatannews.com/", "https://www.dostor.org/",
+                   "https://www.bankygate.com/", "https://amwalalghad.com/", "https://www.mubasher.info/",
+                   "https://www.alarabiya.net/", "https://www.almalnews.com/", "https://www.ahram.org.eg/",
+                   "https://gate.ahram.org.eg/", "https://www.akhbarelyom.com/", "https://www.shorouknews.com/",
+                   "https://www.elfagr.org/", "https://www.albawabhnews.com/", "https://www.almasryalyoum.com/",
+                   "https://www.masrawy.com/", "https://www.cairo24.com/", "https://english.ahram.org.eg/",
+                   "https://www.moneymaker.news/", "https://www.enterprise.press/", "https://www.arabfinance.com/",
+                   "https://economyplusme.com/", "https://www.al-ain.com/", "https://www.eleconomista.com.eg/",
+                   "https://www.soutalomma.com/", "https://www.daralmaref.com/", "https://www.forbesmiddleeast.com/ar/",
+                   "https://www.argaam.com/ar", "https://www.zawya.com/", "https://www.alborsaanews.com/",
+                   "https://www.soutalomma.com/"]
+          cands = {}
+          for s in SITES:
+              try:
+                  html = get(s, 2000000).decode('utf-8', 'replace')
+              except Exception:
+                  continue
+              for m in re.finditer(r'<link[^>]+>', html, re.I):
+                  t = m.group(0)
+                  if re.search(r'(rss|atom)\+xml', t, re.I):
+                      a = re.search(r'href=["\']([^"\']+)', t)
+                      if a:
+                          cands.setdefault(urljoin(s, a.group(1)), None)
+              for m in re.finditer(r'href=["\']([^"\']*(?:rss|feed)[^"\']*)["\']', html, re.I):
+                  cands.setdefault(urljoin(s, m.group(1)), None)
+              for p in ('/feed/', '/rss', '/rss.xml', '/feed', '/rss/', '/rss.aspx'):
+                  cands.setdefault(urljoin(s, p), None)
+          for u in sorted(c for c in cands if c.startswith('https://') and len(c) < 200):
+              lines.append('CAND ' + u + ' ' + probe(u, None))
+
+          open('probe-results.txt', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+          passes = [l for l in lines if ' PASS ' in l]
+          for l in passes[:10]:
+              print('::notice::' + l)
+          fails = [l for l in lines if ' PASS ' not in l]
+          for l in fails[:10]:
+              print('::error::' + l)
+          print('total=%d pass=%d fail=%d' % (len(lines), len(passes), len(fails)))
+          PY
+      - name: Publish results
+        run: |
+          set -euo pipefail
+          git config user.name "rasd-agent"
+          git config user.email "rasd-agent@users.noreply.github.com"
+          git checkout -b feed-probe
+          git add probe-results.txt
+          git commit -m "Egyptian feed probe results"
+          git push origin HEAD:refs/heads/feed-probe
