@@ -17,35 +17,36 @@ jobs:
       - name: Move the files
         run: |
           set -euo pipefail
+          trap 'echo "::error title=script-failed::failed at line $LINENO"' ERR
           mkdir -p .github/workflows/legacy legacy/gates
-          # Collapse any workflow file that a web-UI rename nested below .github/workflows.
           while IFS= read -r f; do
             base="$(basename "$f")"
             if [ -e ".github/workflows/legacy/$base" ]; then git rm -q -f "$f"; else git mv "$f" ".github/workflows/legacy/$base"; fi
           done < <(find .github/workflows -mindepth 2 -type f -name '*.yml' -not -path '.github/workflows/legacy/*')
-          find .github -mindepth 1 -type d -empty -delete || true
           for f in gate25-owner-encrypted.yml gate26-strict-word-optin.yml gate94-alborsa-real-word-qa.yml rasd-alborsa-direct-feed-no-send.yml rasd-alborsa-listing-closure-no-send.yml rasd-dailynews-direct-feed-qa.yml rasd-first-live-word-acceptance.yml rasd-masrawy-relevant-date-qa.yml rasd-massa-blank-photo-live-no-send.yml rasd-original-h1-no-send-qa.yml rasd-protected-connection-preflight.yml rasd-social-cc-secret-preflight.yml rasd-social-mail-owner-once.yml; do
             if [ -f ".github/workflows/$f" ]; then git mv ".github/workflows/$f" ".github/workflows/legacy/$f"; fi
           done
           for f in gate25_pack_encrypted.py rasd_live_alborsa_no_send.py rasd_massa_blank_photo_live_qa.py rasd_original_h1_live_qa.py; do
             if [ -f "$f" ]; then git mv "$f" "legacy/gates/$f"; fi
           done
-          cat > legacy/README.md <<'EOF'
-          # Legacy one-off gate material (parked 2026-12-09)
-
-          These files are kept for reference and are not active.
-
-          - `.github/workflows/legacy/` holds one-off gate workflows. GitHub only runs
-            workflows that sit directly in `.github/workflows/`, so anything here is
-            parked. To re-enable one, move it back up one level.
-          - `legacy/gates/` holds gate scripts that only those parked workflows used.
-
-          The eight production workflows and the live CI stay at the top level.
-          EOF
+          find .github -mindepth 1 -type d -empty -delete || true
+          printf '%s\n' \
+            '# Legacy one-off gate material (parked 2026-12-09)' \
+            '' \
+            'These files are kept for reference and are not active.' \
+            '' \
+            '- .github/workflows/legacy/ holds one-off gate workflows. GitHub only runs workflows' \
+            '  that sit directly in .github/workflows/, so anything there is parked. To re-enable' \
+            '  one, move it back up one level.' \
+            '- legacy/gates/ holds gate scripts that only those parked workflows used.' \
+            '' \
+            'The eight production workflows and the live CI stay at the top level.' > legacy/README.md
           git add -A
-          git -c user.name='RASD housekeeping' -c user.email='noreply@users.noreply.github.com' \
-            commit -m 'Park one-off gate workflows and unused gate scripts in legacy folders'
-          git push origin HEAD:main
+          git -c user.name='RASD housekeeping' -c user.email='noreply@users.noreply.github.com' commit -q -m 'Park one-off gate workflows and unused gate scripts in legacy folders'
+          if ! out=$(git push origin HEAD:main 2>&1); then
+            echo "::error title=push-failed::$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-400)"
+            exit 1
+          fi
       - name: Show the result
         run: |
           ls -1 .github/workflows/*.yml | wc -l
