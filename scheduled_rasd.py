@@ -25,6 +25,7 @@ from daily_report import CAIRO, cairo_display_time, render_docx
 from delivery_bridge import PrivateGitHubLedger, now_iso, reserve_entry
 from monitor import SOURCE_FAILURE_CODES, article_id, inspect
 from gate11_runner import candidate_from_feed
+from known_dead_sources import confirmed_dead
 from report_pdf import attach_report_pair, prepare_report_pair
 
 EXPECTED_WORKFLOW = (
@@ -401,6 +402,24 @@ def prepare_word(items: list[dict], config: dict, output: Path,
 
 
 
+def coverage_degraded(rejected: int, pending_approved_news: int,
+                      source_records: list[dict]) -> bool:
+    """A reviewed dead origin is reported, but it is not missing coverage."""
+    return bool(rejected or pending_approved_news or any(
+        row["status"] != "ok" and not confirmed_dead(row["feed_id"])
+        for row in source_records))
+
+
+def dead_source_note(source_records: list[dict]) -> str:
+    """One plain sentence for the report body; never part of the subject."""
+    dead = [row["feed_id"] for row in source_records
+            if row["status"] != "ok" and confirmed_dead(row["feed_id"])]
+    if not dead:
+        return ""
+    return (" المصادر التالية معطّلة من جهة الناشر نفسه ولا تُحتسب أعطالها"
+            " نقصًا في التغطية: " + "، ".join(dead) + ".")
+
+
 def prepare_source_limited_verified_word(items: list[dict], config: dict,
                                         output: Path, *, title: str,
                                         start: str, end: str,
@@ -479,8 +498,7 @@ def prepare_source_limited_verified_word(items: list[dict], config: dict,
         raise RuntimeError("no_original_publisher_page_verified")
     if not 0 <= pending_approved_news <= 200:
         raise ValueError("invalid_deferred_news_count")
-    degraded = bool(rejected or pending_approved_news or
-                    any(s["status"] != "ok" for s in source_records))
+    degraded = coverage_degraded(rejected, pending_approved_news, source_records)
     source_rows = [{
         "feed_id": row["feed_id"], "status": row["status"],
         "verified_links": row.get("verified_links", 0),
@@ -496,6 +514,7 @@ def prepare_source_limited_verified_word(items: list[dict], config: dict,
         limitations += DISCLOSURE
     if any(x.get("possible_related_coverage") for x in selected):
         limitations += ' توجد تغطيات محتمل ارتباطها بحدث سابق؛ تم الاحتفاظ بالروابط المختلفة لتجنب إسقاط تحديث حقيقي.'
+    limitations += dead_source_note(source_records)
     if degraded:
         limitations += (
             f" تغطية جزئية معلنة: {rejected} روابط مطابقة تعذر إثبات صورها؛"
