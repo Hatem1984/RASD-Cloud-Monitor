@@ -16,7 +16,7 @@ jobs:
         run: |
           pip install --quiet playwright Pillow
           python -m playwright install --with-deps chromium
-      - name: Capture one live article per new publisher
+      - name: Capture one live article per publisher
         run: |
           python3 - <<'PY'
           import json, sys, traceback
@@ -28,7 +28,7 @@ jobs:
           def _fatal(t, v, tb):
               txt = ''.join(traceback.format_exception(t, v, tb))
               try:
-                  open('capture-results.txt', 'w', encoding='utf-8').write('FATAL\n' + txt)
+                  Path('capture-results.txt').write_text('FATAL\n' + txt, encoding='utf-8')
               except Exception:
                   pass
               print('::error::FATAL ' + txt.replace('\n', ' | ')[:900])
@@ -37,15 +37,16 @@ jobs:
           sys.excepthook = _fatal
 
           import monitor
-          from cloud_proof_report import proof_capture
+          from capture_public import APPROVED_PUBLISHERS, allowed_url, capture_publisher, original_headline_matches
 
           cfg = json.load(open('sources_newsroom_active.json', encoding='utf-8'))
           NEW = ['aawsat', 'cnnarabic', 'bbcarabic', 'aljazeera_ar', 'khaleejtimes_business',
                  'khaleejtimes_top', 'bbcworld', 'aljazeera_en', 'guardian_world', 'npr_world',
                  'un_news', 'cnbc_top', 'techcrunch', 'arstechnica', 'huggingface_blog', 'arxiv_cs_ai']
+          CONTROL = ['hapi', 'almasryalyoum', 'dailynewsegypt']
           lines = []
           with TemporaryDirectory() as td:
-              for fid in NEW:
+              for fid in NEW + CONTROL:
                   feed = next((x for x in cfg['feeds'] if x['id'] == fid), None)
                   if feed is None:
                       lines.append(fid + ' MISSING')
@@ -64,18 +65,25 @@ jobs:
                           lines.append(fid + ' NO_ITEM')
                           continue
                       url, title = pick
-                      article = {'url': url, 'headline': title,
-                                 'id': monitor.article_id(url), 'source': feed['name']}
-                      res = proof_capture(article, cfg['feeds'], Path(td) / (fid + '.jpg'))
-                      lines.append('%s %s %s %s' % (fid, res.get('status'), res.get('reason', ''), url))
+                      publisher = next((n for n in APPROVED_PUBLISHERS if allowed_url(url, n)), None)
+                      if publisher is None:
+                          lines.append('%s NO_PUBLISHER %s' % (fid, url))
+                          continue
+                      dest = Path(td) / (fid + '.jpg')
+                      res = capture_publisher(url, publisher, dest)
+                      size = dest.stat().st_size if dest.is_file() else 0
+                      hl = original_headline_matches(title, res.get('original_headline'))
+                      lines.append('%s %s %s headline_ok=%s bytes=%d title=%s url=%s' % (
+                          fid, 'OK' if res.get('ok') else 'FAIL', res.get('reason', ''),
+                          hl, size, (res.get('title') or '')[:60].replace(' ', '_'), url))
                   except Exception as e:
                       lines.append('%s ERROR %s %s' % (fid, type(e).__name__, str(e)[:70]))
 
-          open('capture-results.txt', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
-          verified = [l for l in lines if l.split(' ')[1:2] == ['verified']]
+          Path('capture-results.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+          ok = [l for l in lines if l.split(' ')[1:2] == ['OK']]
           for l in lines[:10]:
-              print(('::notice::' if l in verified else '::error::') + l)
-          print('total=%d verified=%d' % (len(lines), len(verified)))
+              print(('::notice::' if l in ok else '::error::') + l)
+          print('total=%d ok=%d' % (len(lines), len(ok)))
           PY
       - name: Publish results
         if: always()
