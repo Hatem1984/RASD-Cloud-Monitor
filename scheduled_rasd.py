@@ -88,6 +88,11 @@ def require_owner_control(now=None) -> str:
 MAX_WORD_BYTES = 8_000_000
 MAX_BATCH = 15  # Existing production limit, unchanged.
 INTEREST_TIER_DEFAULT = 99
+MAX_BATCH_PER_SOURCE = 5  # One digest must not be a single publisher's feed.
+MAX_ROLLUP = 60
+# Prevent automatic mail of a previous day's report after the nightly
+# recovery horizon. Expired day remains unreserved for explicit reconciliation.
+DAILY_RECOVERY_MAX_AGE = timedelta(hours=4)
 
 
 def interest_tier_by_source(config: dict) -> dict:
@@ -113,10 +118,34 @@ def order_stories_for_delivery(stories: list, config: dict) -> list:
     return sorted(stories, key=lambda a: (
         ranks.get(a.get("source"), INTEREST_TIER_DEFAULT),
         a["published_at_cairo"], a["id"]))
-MAX_ROLLUP = 60
-# Prevent automatic mail of a previous day's report after the nightly
-# recovery horizon. Expired day remains unreserved for explicit reconciliation.
-DAILY_RECOVERY_MAX_AGE = timedelta(hours=4)
+
+
+def select_delivery_batch(stories: list, limit: int,
+                          per_source_cap: int = MAX_BATCH_PER_SOURCE):
+    """Take up to `limit` stories without letting one publisher fill the digest.
+
+    Stories arrive already ordered. A publisher may take at most
+    `per_source_cap` of the batch; the remaining slots are filled from the
+    skipped stories in order, so a thin day still delivers a full batch.
+    Returns (batch, remaining).
+    """
+    if type(limit) is not int or limit <= 0:
+        raise ValueError("invalid_delivery_batch_limit")
+    if type(per_source_cap) is not int or per_source_cap <= 0:
+        raise ValueError("invalid_per_source_cap")
+    picked, rest, seen = [], [], {}
+    for story in stories:
+        used = seen.get(story.get("source"), 0)
+        if len(picked) < limit and used < per_source_cap:
+            picked.append(story)
+            seen[story.get("source")] = used + 1
+        else:
+            rest.append(story)
+    if len(picked) < limit:
+        need = limit - len(picked)
+        picked.extend(rest[:need])
+        rest = rest[need:]
+    return picked, rest
 
 
 def automatic_daily_recovery_window(now: datetime) -> tuple[str, bool]:
@@ -1009,11 +1038,13 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
             # Oldest accepted publication goes first so backlog cannot age out
             # solely because newer feed items repeatedly take priority.
             stories = order_stories_for_delivery(stories, config)
-            waiting = max(0, len(stories) - MAX_BATCH)
+            stories, backlog = select_delivery_batch(
+                stories, MAX_BATCH,
+                per_source_cap=config.get("max_batch_per_source", MAX_BATCH))
+            waiting = len(backlog)
             if waiting:
                 print("::warning::RASD_VERIFIED_STORIES_BACKLOG_PENDING="
                       + str(waiting), flush=True)
-                stories = stories[:MAX_BATCH]
             title = ("رصد | استدراك أخبار 23 أكتوبر بصور ناشريها الأصلية"
                      if mode == "interval_owner_once" else
                      "رصد | أخبار جديدة من الفحص الدوري | " + cairo_display_time(start))
