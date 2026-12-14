@@ -28,11 +28,11 @@ class TopFiftyResearchSourcesTests(unittest.TestCase):
         catalog_ids = {x["id"] for x in self.sources if x["research_status"] == "active_native_rss"}
         self.assertTrue(catalog_ids <= active_ids)
         self.assertEqual(len(catalog_ids), 14)
-        self.assertEqual(len(active_ids), 30)
+        self.assertEqual(len(active_ids), 26)
         self.assertEqual(sum(x["research_status"] == "candidate_not_scheduled"
                              for x in self.sources), 36)
-        self.assertEqual(len(self.active["feeds"]), 30)
-        self.assertEqual(len(self.active["keywords"]), 29)
+        self.assertEqual(len(self.active["feeds"]), 26)
+        self.assertEqual(len(self.active["keywords"]), 99)
         self.assertEqual(sum(x["rss_status"] == "approved_in_sources_newsroom_active.json"
                              for x in self.sources), 14)
 
