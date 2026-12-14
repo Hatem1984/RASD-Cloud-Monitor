@@ -38,5 +38,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          RASD_AUTOMATION_PAUSED: ${{ vars.RASD_AUTOMATION_PAUSED }}
           RASD_WATCHDOG_MAX_AGE_MINUTES: '180'
         run: python relay_watchdog.py
