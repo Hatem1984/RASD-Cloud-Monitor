@@ -881,7 +881,7 @@ def send_empty_interval_status(*, ledger: PrivateGitHubLedger,
             "verified_links": count if row["status"] == "ok" else 0,
             "error_type": None if row["status"] == "ok" else "original_feed_unavailable",
         })
-    title = ("رصد | تقرير حالة المتابعة النصف ساعية | "
+    title = ("رصد | تقرير حالة المتابعة الساعية | "
              + cairo_display_time(start))
     pending = held_articles + waiting_articles
     report = {
@@ -933,7 +933,7 @@ def send_empty_interval_status(*, ledger: PrivateGitHubLedger,
     receipt = send_one_word(
         doc, sender=sender, recipient=recipient, password=password,
         subject=title, key=key, prepared_pair=prepared_pair,
-        body_text=("نشرة الحالة النصف ساعية مرفقة في Word."
+        body_text=("نشرة الحالة الساعية مرفقة في Word."
                    + (" بعض المواد المطابقة معلّقة لعدم توافر صور ناشرين أصلية؛"
                       " لا تُعد أخبارًا مُسلّمة." if pending else
                       " لا توجد أخبار جديدة موثقة مُسلّمة في هذه الدورة.")
@@ -1184,7 +1184,7 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                     "sources": [],
                     "limitations": (
                         "هذا تقرير حالة تشغيل وليس تقرير تغطية صحفية كاملة. "
-                        "لم تُقبل أي رسائل نصف ساعية تحتوي صور صفحات ناشرين "
+                        "لم تُقبل أي رسائل ساعية تحتوي صور صفحات ناشرين "
                         "موثقة ضمن نافذة الـ24 ساعة المنتهية عند 22:00 القاهرة. "
                         "العدد صفر يخص الرسائل المقبولة في سجل التسليم الخاص "
                         "ولا يثبت عدم نشر أخبار في السوق؛ قد تكون أخبار "
@@ -1243,7 +1243,7 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                             "هذه نشرة حالة للمراسلات المُثبتة في السجل الخاص"
                             " وليست التقرير اليومي المصوّر النهائي. الأخبار"
                             " التالية كانت قد أُرسلت بصورها الأصلية في رسائل"
-                            " نصف ساعية سابقة، لكن صور الصفحات تعذّر إعادة"
+                            " ساعية سابقة، لكن صور الصفحات تعذّر إعادة"
                             " التقاطها الآن من الناشر؛ لا نختلق صورًا بديلة."
                             " راجع التنبيهات الأصلية المحفوظة في البريد."
                         ),
