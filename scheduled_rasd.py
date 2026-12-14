@@ -109,15 +109,23 @@ def interest_tier_by_source(config: dict) -> dict:
 
 
 def order_stories_for_delivery(stories: list, config: dict) -> list:
-    """Interest tier first, then oldest publication, then id.
+    """Interest tier first, then NEWEST publication, then id.
 
-    Inside one tier the oldest accepted publication still goes first, so a
-    backlog cannot age out merely because newer items keep arriving.
+    Owner decision 2026-12-14: freshness first. A publisher backlog must not
+    reach the digest ahead of today's news, so inside a tier the newest
+    accepted publication is delivered first.
     """
     ranks = interest_tier_by_source(config)
-    return sorted(stories, key=lambda a: (
-        ranks.get(a.get("source"), INTEREST_TIER_DEFAULT),
-        a["published_at_cairo"], a["id"]))
+    by_tier = {}
+    for story in stories:
+        tier = ranks.get(story.get("source"), INTEREST_TIER_DEFAULT)
+        by_tier.setdefault(tier, []).append(story)
+    ordered = []
+    for tier in sorted(by_tier):
+        ordered.extend(sorted(by_tier[tier],
+                              key=lambda a: (a["published_at_cairo"], a["id"]),
+                              reverse=True))
+    return ordered
 
 
 def select_delivery_batch(stories: list, limit: int,
@@ -396,6 +404,10 @@ def discover_interval_news(config: dict, now: datetime, *, inspector=inspect,
         stamp = stamp.astimezone(timezone.utc)
         if not checked - timedelta(hours=age_hours) <= stamp <= checked:
             continue
+        delivery_max_age = config.get("delivery_max_age_hours")
+        if type(delivery_max_age) is int and delivery_max_age > 0:
+            if stamp < checked - timedelta(hours=delivery_max_age):
+                continue
         row = {"id": candidate["id"], "headline": candidate["headline"],
                "publisher_excerpt": candidate.get("publisher_excerpt", ""),
                "source": candidate["source"], "url": candidate["url"],
