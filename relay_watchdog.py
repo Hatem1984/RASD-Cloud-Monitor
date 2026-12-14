@@ -92,17 +92,6 @@ def _get(url, token):
         return json.loads(response.read(2_000_000).decode("utf-8"))
 
 
-def _paused(repository, token):
-    url = (API + "/repos/" + repository + "/actions/variables/RASD_AUTOMATION_PAUSED")
-    try:
-        value = _get(url, token).get("value")
-    except HTTPError as error:
-        if error.code == 404:
-            return False
-        raise
-    return isinstance(value, str) and value.strip().lower() == "true"
-
-
 def main() -> int:
     token = os.environ.get("GITHUB_TOKEN", "")
     repository = os.environ.get("GITHUB_REPOSITORY", "")
@@ -117,7 +106,7 @@ def main() -> int:
     try:
         runs = _get(API + "/repos/" + repository + "/actions/workflows/" +
                     RELAY_WORKFLOW + "/runs?per_page=30", token).get("workflow_runs", [])
-        paused = _paused(repository, token)
+        paused = os.environ.get("RASD_AUTOMATION_PAUSED", "").strip().lower() == "true"
     except (HTTPError, URLError, TimeoutError, ValueError):
         print(json.dumps({"status": "WATCHDOG_CHECK_FAILED", "exit_code": 1}))
         return 1
