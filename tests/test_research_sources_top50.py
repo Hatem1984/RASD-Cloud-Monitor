@@ -32,7 +32,7 @@ class TopFiftyResearchSourcesTests(unittest.TestCase):
         self.assertEqual(sum(x["research_status"] == "candidate_not_scheduled"
                              for x in self.sources), 36)
         self.assertEqual(len(self.active["feeds"]), 26)
-        self.assertEqual(len(self.active["keywords"]), 99)
+        self.assertEqual(len(self.active["keywords"]), 44)
         self.assertEqual(sum(x["rss_status"] == "approved_in_sources_newsroom_active.json"
                              for x in self.sources), 14)
 
