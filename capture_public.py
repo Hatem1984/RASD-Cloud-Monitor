@@ -17,7 +17,7 @@ APPROVED_PUBLISHERS = {
     "gomhuriaonline.com": frozenset({"almessa.gomhuriaonline.com"}),
     "elbalad.news": frozenset({"www.elbalad.news"}),
     "vetogate.com": frozenset({"www.vetogate.com"}),
-    "youm7.com": frozenset({"www.youm7.com"}),
+    "youm7.com": frozenset({"www.youm7.com", "m.youm7.com"}),
     "dailynewsegypt.com": frozenset({"dailynewsegypt.com", "www.dailynewsegypt.com"}),
     "egyptindependent.com": frozenset({"www.egyptindependent.com"}),
     "egyptianstreets.com": frozenset({"egyptianstreets.com"}),
