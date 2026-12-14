@@ -87,6 +87,32 @@ def require_owner_control(now=None) -> str:
 
 MAX_WORD_BYTES = 8_000_000
 MAX_BATCH = 15  # Existing production limit, unchanged.
+INTEREST_TIER_DEFAULT = 99
+
+
+def interest_tier_by_source(config: dict) -> dict:
+    """Feed display name -> owner-approved interest tier; lower is delivered first."""
+    tiers = config.get("interest_priority")
+    if not isinstance(tiers, dict):
+        return {}
+    ranks = {}
+    for feed in config.get("feeds", []):
+        rank = tiers.get(feed.get("id"))
+        if type(rank) is int and rank >= 0:
+            ranks[feed["name"]] = rank
+    return ranks
+
+
+def order_stories_for_delivery(stories: list, config: dict) -> list:
+    """Interest tier first, then oldest publication, then id.
+
+    Inside one tier the oldest accepted publication still goes first, so a
+    backlog cannot age out merely because newer items keep arriving.
+    """
+    ranks = interest_tier_by_source(config)
+    return sorted(stories, key=lambda a: (
+        ranks.get(a.get("source"), INTEREST_TIER_DEFAULT),
+        a["published_at_cairo"], a["id"]))
 MAX_ROLLUP = 60
 # Prevent automatic mail of a previous day's report after the nightly
 # recovery horizon. Expired day remains unreserved for explicit reconciliation.
@@ -982,8 +1008,7 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
             # more than one Word's worth of newly published stories accumulate.
             # Oldest accepted publication goes first so backlog cannot age out
             # solely because newer feed items repeatedly take priority.
-            stories = sorted(stories,
-                             key=lambda a: (a["published_at_cairo"], a["id"]))
+            stories = order_stories_for_delivery(stories, config)
             waiting = max(0, len(stories) - MAX_BATCH)
             if waiting:
                 print("::warning::RASD_VERIFIED_STORIES_BACKLOG_PENDING="
