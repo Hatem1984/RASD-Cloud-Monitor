@@ -123,6 +123,7 @@ def parse_search_feed(data: bytes, feed: dict, keywords: list[str], now: datetim
             source_name = _native_text(source.text or "").strip()
         if not title or not link:
             continue
+
         eligible += 1
         if not (_ministry_term_present(title, keywords)):
             continue
@@ -137,6 +138,17 @@ def parse_search_feed(data: bytes, feed: dict, keywords: list[str], now: datetim
                 <= now + timedelta(minutes=30)):
             continue
         host = urllib.parse.urlsplit(source_host).hostname or ""
+        # Google appends " - <outlet>" to every headline. The publisher page
+        # carries the plain headline, so the suffix must not survive into the
+        # screenshot identity check.
+        for suffix in (source_name, host, host.replace("www.", "")):
+            if not suffix:
+                continue
+            for dash in (" - ", " – ", " — "):
+                tail = dash + suffix
+                if title.endswith(tail):
+                    title = title[: -len(tail)].strip()
+                    break
         if not host:
             held.append({"headline": title, "reason": "google_news_source_host_missing"})
             continue
