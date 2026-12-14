@@ -8,7 +8,7 @@ import scheduled_rasd as worker
 
 class SafeNewsBacklog(unittest.TestCase):
     @patch("scheduled_rasd.prepare_report_pair", new=lambda path: (b"fixture-word", b"%PDF-fixture"))
-    def test_oldest_fifteen_first_remaining_two_wait_for_next_scan(self):
+    def test_newest_fifteen_first_remaining_two_wait_for_next_scan(self):
         articles=[{
             "id":f"{i+1:024x}",
             "headline":f"Distinct planning event with evidence item {i}",
@@ -42,8 +42,9 @@ class SafeNewsBacklog(unittest.TestCase):
             answer=worker.run_scheduled("interval",datetime(
                 2026,10,24,11,35,tzinfo=timezone.utc))
         self.assertEqual(len(captured),15)
+        # Freshness first: the newest 15 go, the two oldest wait.
         self.assertEqual([a["id"] for a in captured],
-                         [a["id"] for a in articles[:15]])
+                         [articles[i]["id"] for i in range(16, 1, -1)])
         self.assertEqual(answer["waiting_approved_news"],2)
         self.assertEqual(answer["items"],15)
         self.assertTrue(answer["source_limited"])
