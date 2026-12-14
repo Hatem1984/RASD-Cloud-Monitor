@@ -20,9 +20,12 @@ class NextReportQualityGate(unittest.TestCase):
             'وزارة التخطيط تبحث الخطة الاستثمارية للدولة', ' ' * 200))
 
     def test_generic_economy_and_sports_still_rejected(self):
+        # Owner approval 2026-12-14 moved Egyptian business, SME and AI topics
+        # into scope, so a business headline now passes the page gate.
+        self.assertTrue(is_planning_publisher_page(
+            'القطاع الخاص يناقش برنامج التمويل', ' ' * 200))
         for headline in (
             'البرنامج الوطني لبطولة كرة القدم',
-            'القطاع الخاص يناقش برنامج التمويل',
             'أسعار الدولار ترتفع في الأسواق',
             'Planning a football game',
         ):
