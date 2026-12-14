@@ -74,14 +74,14 @@ class InterestOrder(unittest.TestCase):
         order = [s["id"] for s in order_stories_for_delivery(stories, ACTIVE)]
         self.assertEqual(order, ["a", "b", "c", "d"])
 
-    def test_oldest_first_inside_one_tier_and_unknown_source_last(self):
+    def test_newest_first_inside_one_tier_and_unknown_source_last(self):
         stories = [
-            self.story("Hapi native news RSS", "2026-12-14 11:00 EET", "new"),
             self.story("Hapi native news RSS", "2026-12-14 09:00 EET", "old"),
+            self.story("Hapi native news RSS", "2026-12-14 11:00 EET", "new"),
             self.story("Unreviewed native RSS", "2026-12-14 08:00 EET", "unknown"),
         ]
         order = [s["id"] for s in order_stories_for_delivery(stories, ACTIVE)]
-        self.assertEqual(order, ["old", "new", "unknown"])
+        self.assertEqual(order, ["new", "old", "unknown"])
 
     def test_config_declares_every_active_feed_an_interest_tier(self):
         tiers = ACTIVE["interest_priority"]
@@ -128,13 +128,12 @@ class EvidenceGateMatchesTheApprovedTopics(unittest.TestCase):
                 self.assertIn(keyword, PLANNING_TOPIC_NAMES)
         self.assertIn("National Planning Institute", PLANNING_TOPIC_NAMES)
 
-    def test_business_page_passes_the_evidence_gate(self):
+    def test_general_business_page_stays_out_of_the_ministry_gate(self):
         from capture_public import is_planning_publisher_page
-        self.assertTrue(is_planning_publisher_page(
+        self.assertFalse(is_planning_publisher_page(
             "جايكا تدعم مشاركة 5 شركات ناشئة مصرية في قمة للتكنولوجيا",
             "نص الصفحة عن الشركات الناشئة وريادة الأعمال في مصر"))
         self.assertTrue(is_planning_publisher_page(
-            "وزير التخطيط: البرنامج الوطني للتحول الاقتصادي",
-            "نص الصفحة"))
+            "وزير التخطيط: البرنامج الوطني للتحول الاقتصادي", "نص الصفحة"))
         self.assertFalse(is_planning_publisher_page(
             "مباراة الأهلي والزمالك تنتهي بالتعادل", "نص الصفحة عن كرة القدم"))
