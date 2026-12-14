@@ -70,15 +70,19 @@ def resolve_publisher_url(google_url: str, *, fetch=None) -> tuple[str | None, s
     if ident is None:
         return None, "google_news_article_id_missing"
     page = None
-    for attempt in range(2):
+    last_error = ""
+    for attempt in range(3):
         try:
             page = fetch(google_url).decode("utf-8", "replace")
             break
-        except (urllib.error.URLError, OSError, ValueError):
+        except (urllib.error.URLError, OSError, ValueError) as exc:
             page = None
-            if attempt == 0:
-                time.sleep(1.0)
+            last_error = type(exc).__name__
+            if attempt < 2:
+                time.sleep(1.0 + attempt)
     if page is None:
+        print("::warning::RASD_GOOGLE_NEWS_FETCH_ERROR error=%s"
+              % (last_error or "unknown"), flush=True)
         return None, "google_news_article_page_unavailable"
     signature = _SIGNATURE.search(page)
     timestamp = _TIMESTAMP.search(page)
