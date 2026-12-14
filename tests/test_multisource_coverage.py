@@ -66,6 +66,12 @@ class OriginalPublisherExpansionTests(unittest.TestCase):
             "https://feeds.arstechnica.com/arstechnica/index",
             "https://huggingface.co/blog/feed.xml",
             "https://export.arxiv.org/rss/cs.AI",
+            "https://www.masrawy.com/rss/feed/206/%D8%A5%D9%82%D8%AA%D8%B5%D8%A7%D8%AF",
+            "https://feeds.bbci.co.uk/news/business/rss.xml",
+            "https://techcrunch.com/category/artificial-intelligence/feed/",
+            "https://amwalalghad.com/feed/atom/",
+            "https://www.technologyreview.com/feed/",
+            "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
         })
         self.assertEqual({f["url"] for f in ALL_CONFIG["feeds"]},
                          {"https://hapijournal.com/feed/",
