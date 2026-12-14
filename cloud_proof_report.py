@@ -106,13 +106,19 @@ def original_publication_date_matches(article: dict, evidence) -> bool:
 def proof_capture(article: dict, feeds: list[dict], destination: Path,
                   *, capture=capture_publisher) -> dict:
     """Enforce URL provenance, article/title identity and actual JPEG integrity."""
-    feed = next((x for x in feeds if x["name"] == article["source"]), None)
+    by_name = [x for x in feeds if x["name"] == article["source"]]
+    feed = by_name[0] if len(by_name) == 1 else None
+    if feed is None and article.get("feed_id"):
+        by_id = [x for x in feeds if x["id"] == article["feed_id"]]
+        feed = by_id[0] if len(by_id) == 1 else None
     publisher = next(
         (name for name in APPROVED_PUBLISHERS if allowed_url(article["url"], name)),
         None,
     )
+    host = urlsplit(article["url"]).hostname
+    google_discovered = feed is not None and feed.get("google_news") is True
     if (not feed or not publisher or
-            urlsplit(article["url"]).hostname not in feed["allowed_article_hosts"] or
+            (not google_discovered and host not in feed["allowed_article_hosts"]) or
             not allowed_url(article["url"], publisher) or
             article_id(article["url"]) != article["id"]):
         return {"status": "hold", "reason": "source_identity_mismatch"}
