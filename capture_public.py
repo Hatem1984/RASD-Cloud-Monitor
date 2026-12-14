@@ -52,7 +52,8 @@ APPROVED_PUBLISHERS = {
     # Egyptian outlets. twaslnews, egyptbanks, bankygate, yalla.business and
     # fintechgate stay unapproved until the owner reviews them.
     "mubasher.info": frozenset({"mubasher.info", "www.mubasher.info"}),
-    "akhbarelyom.com": frozenset({"akhbarelyom.com", "www.akhbarelyom.com"}),
+    "akhbarelyom.com": frozenset({"akhbarelyom.com", "www.akhbarelyom.com",
+                                  "m.akhbarelyom.com"}),
     "almalnews.com": frozenset({"almalnews.com", "www.almalnews.com"}),
     "albawabhnews.com": frozenset({"albawabhnews.com", "www.albawabhnews.com"}),
     "mobtada.com": frozenset({"mobtada.com", "www.mobtada.com"}),
