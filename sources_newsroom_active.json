@@ -1,6 +1,145 @@
 {
-  "version": 5,
+  "version": 6,
   "scope": "Egyptian Ministry of Planning - publicly published news only",
+  "keyword_groups": {
+    "ministry_planning": [
+      "وزارة التخطيط",
+      "وزير التخطيط",
+      "وزيرة التخطيط",
+      "التخطيط والتنمية الاقتصادية",
+      "وزارة التخطيط والتنمية الاقتصادية",
+      "وزارة التخطيط والتنمية الاقتصادية والتعاون الدولي",
+      "وزارة التخطيط والتعاون الدولي",
+      "وزير التخطيط والتنمية الاقتصادية",
+      "وزيرة التخطيط والتنمية الاقتصادية",
+      "المعهد القومي للتخطيط",
+      "معهد التخطيط القومي",
+      "خطة التنمية الاقتصادية والاجتماعية",
+      "الخطة العامة للتنمية الاقتصادية والاجتماعية",
+      "خطة الدولة للتنمية الاقتصادية",
+      "الخطة الاستثمارية للدولة",
+      "الخطة الاستثمارية للعام المالي",
+      "البرنامج الوطني للإصلاحات الهيكلية",
+      "منصة متابعة الخطة الاستثمارية",
+      "البرنامج الوطني للتحول الاقتصادي",
+      "السردية الوطنية للتنمية الاقتصادية",
+      "المبادرة الوطنية للمشروعات الخضراء الذكية",
+      "المراجعة الوطنية الطوعية لمصر",
+      "تقرير مصر الوطني الطوعي",
+      "المنظومة المتكاملة للتخطيط التنموي",
+      "Egypt Ministry of Planning",
+      "Egyptian Ministry of Planning",
+      "Ministry of Planning and Economic Development",
+      "Egypt National Planning Institute",
+      "Egypt national economic development narrative"
+    ],
+    "egyptian_business_economy": [
+      "البنك المركزي المصري",
+      "لجنة السياسة النقدية",
+      "أسعار الفائدة",
+      "سعر الفائدة",
+      "التضخم",
+      "معدل التضخم",
+      "الاحتياطي الأجنبي",
+      "سعر الصرف",
+      "الجنيه المصري",
+      "الناتج المحلي الإجمالي",
+      "البورصة المصرية",
+      "مؤشر البورصة",
+      "الشركات المقيدة",
+      "الطرح العام",
+      "الاكتتاب العام",
+      "الموازنة العامة للدولة",
+      "عجز الموازنة",
+      "الدين العام",
+      "الميزان التجاري",
+      "الصادرات المصرية",
+      "الاستثمار الأجنبي المباشر",
+      "القطاع الخاص",
+      "وزير المالية",
+      "وزارة المالية",
+      "هيئة الرقابة المالية",
+      "الهيئة العامة للاستثمار",
+      "المنطقة الاقتصادية لقناة السويس",
+      "الجهاز المركزي للتعبئة العامة والإحصاء"
+    ],
+    "sme_entrepreneurship": [
+      "المشروعات الصغيرة والمتوسطة",
+      "المشروعات الصغيرة",
+      "الشركات الصغيرة",
+      "ريادة الأعمال",
+      "رواد الأعمال",
+      "الشركات الناشئة",
+      "جهاز تنمية المشروعات",
+      "التمويل متناهي الصغر",
+      "الشمول المالي",
+      "حاضنات الأعمال",
+      "الاقتصاد غير الرسمي",
+      "تأسيس الشركات",
+      "الصناعات الصغيرة",
+      "الصناعة المصرية"
+    ],
+    "ai_digital_economy": [
+      "الذكاء الاصطناعي",
+      "الذكاء الاصطناعي التوليدي",
+      "التحول الرقمي",
+      "الاقتصاد الرقمي",
+      "التكنولوجيا المالية",
+      "المدفوعات الإلكترونية",
+      "التجارة الإلكترونية",
+      "الحوسبة السحابية",
+      "أمن المعلومات",
+      "مراكز البيانات",
+      "المهارات الرقمية"
+    ],
+    "english_business": [
+      "small and medium enterprises",
+      "SME",
+      "SMEs",
+      "entrepreneurship",
+      "startups",
+      "startup funding",
+      "artificial intelligence",
+      "generative AI",
+      "fintech",
+      "e-commerce",
+      "digital transformation",
+      "Central Bank of Egypt",
+      "Egyptian Exchange",
+      "inflation",
+      "foreign direct investment",
+      "private sector",
+      "initial public offering"
+    ]
+  },
+  "interest_priority": {
+    "inp_official": 0,
+    "hapi": 1,
+    "alborsa": 1,
+    "amwalalghad": 1,
+    "shorouk": 1,
+    "almasryalyoum": 2,
+    "alnaharegypt": 2,
+    "elbalad": 2,
+    "vetogate": 2,
+    "almessa": 2,
+    "egyptindependent": 2,
+    "egyptianstreets": 2,
+    "dailynewsegypt": 2,
+    "techcrunch": 3,
+    "mit_tr": 3,
+    "verge_ai": 3,
+    "aawsat": 4,
+    "skynewsarabia": 4,
+    "cnnarabic": 4,
+    "bbcarabic": 4,
+    "aljazeera_ar": 4,
+    "khaleejtimes_business": 4,
+    "bbcworld": 5,
+    "cnbc_top": 5,
+    "un_news": 5,
+    "masrawy": 1
+  },
   "keywords": [
     "وزارة التخطيط",
     "وزير التخطيط",
@@ -30,7 +169,77 @@
     "Egyptian Ministry of Planning",
     "Ministry of Planning and Economic Development",
     "Egypt National Planning Institute",
-    "Egypt national economic development narrative"
+    "Egypt national economic development narrative",
+    "البنك المركزي المصري",
+    "لجنة السياسة النقدية",
+    "أسعار الفائدة",
+    "سعر الفائدة",
+    "التضخم",
+    "معدل التضخم",
+    "الاحتياطي الأجنبي",
+    "سعر الصرف",
+    "الجنيه المصري",
+    "الناتج المحلي الإجمالي",
+    "البورصة المصرية",
+    "مؤشر البورصة",
+    "الشركات المقيدة",
+    "الطرح العام",
+    "الاكتتاب العام",
+    "الموازنة العامة للدولة",
+    "عجز الموازنة",
+    "الدين العام",
+    "الميزان التجاري",
+    "الصادرات المصرية",
+    "الاستثمار الأجنبي المباشر",
+    "القطاع الخاص",
+    "وزير المالية",
+    "وزارة المالية",
+    "هيئة الرقابة المالية",
+    "الهيئة العامة للاستثمار",
+    "المنطقة الاقتصادية لقناة السويس",
+    "الجهاز المركزي للتعبئة العامة والإحصاء",
+    "المشروعات الصغيرة والمتوسطة",
+    "المشروعات الصغيرة",
+    "الشركات الصغيرة",
+    "ريادة الأعمال",
+    "رواد الأعمال",
+    "الشركات الناشئة",
+    "جهاز تنمية المشروعات",
+    "التمويل متناهي الصغر",
+    "الشمول المالي",
+    "حاضنات الأعمال",
+    "الاقتصاد غير الرسمي",
+    "تأسيس الشركات",
+    "الصناعات الصغيرة",
+    "الصناعة المصرية",
+    "الذكاء الاصطناعي",
+    "الذكاء الاصطناعي التوليدي",
+    "التحول الرقمي",
+    "الاقتصاد الرقمي",
+    "التكنولوجيا المالية",
+    "المدفوعات الإلكترونية",
+    "التجارة الإلكترونية",
+    "الحوسبة السحابية",
+    "أمن المعلومات",
+    "مراكز البيانات",
+    "المهارات الرقمية",
+    "small and medium enterprises",
+    "SME",
+    "SMEs",
+    "entrepreneurship",
+    "startups",
+    "startup funding",
+    "artificial intelligence",
+    "generative AI",
+    "fintech",
+    "e-commerce",
+    "digital transformation",
+    "Central Bank of Egypt",
+    "Egyptian Exchange",
+    "inflation",
+    "foreign direct investment",
+    "private sector",
+    "initial public offering"
   ],
   "feeds": [
     {
@@ -70,8 +279,8 @@
     },
     {
       "id": "masrawy",
-      "name": "Masrawy native Egypt news RSS",
-      "url": "https://www.masrawy.com/rss/feed/35/%D8%A3%D8%AE%D8%A8%D8%A7%D8%B1%20%D9%85%D8%B5%D8%B1-%D8%B3%D9%8A%D8%A7%D8%B3%D8%A9",
+      "name": "Masrawy native Egyptian Economy RSS",
+      "url": "https://www.masrawy.com/rss/feed/206/%D8%A5%D9%82%D8%AA%D8%B5%D8%A7%D8%AF",
       "allowed_article_hosts": [
         "www.masrawy.com",
         "masrawy.com"
@@ -193,43 +402,11 @@
       ]
     },
     {
-      "id": "khaleejtimes_top",
-      "name": "Khaleej Times Top Section native RSS",
-      "url": "https://www.khaleejtimes.com/api/v1/collections/top-section.rss",
-      "allowed_article_hosts": [
-        "www.khaleejtimes.com"
-      ]
-    },
-    {
       "id": "bbcworld",
-      "name": "BBC World native RSS",
-      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "name": "BBC Business native RSS",
+      "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
       "allowed_article_hosts": [
         "www.bbc.co.uk"
-      ]
-    },
-    {
-      "id": "aljazeera_en",
-      "name": "Al Jazeera English native RSS",
-      "url": "https://www.aljazeera.com/xml/rss/all.xml",
-      "allowed_article_hosts": [
-        "www.aljazeera.com"
-      ]
-    },
-    {
-      "id": "guardian_world",
-      "name": "The Guardian World native RSS",
-      "url": "https://www.theguardian.com/world/rss",
-      "allowed_article_hosts": [
-        "www.theguardian.com"
-      ]
-    },
-    {
-      "id": "npr_world",
-      "name": "NPR World native RSS",
-      "url": "https://feeds.npr.org/1004/rss.xml",
-      "allowed_article_hosts": [
-        "www.npr.org"
       ]
     },
     {
@@ -250,34 +427,35 @@
     },
     {
       "id": "techcrunch",
-      "name": "TechCrunch native RSS",
-      "url": "https://techcrunch.com/feed/",
+      "name": "TechCrunch AI native RSS",
+      "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
       "allowed_article_hosts": [
         "techcrunch.com"
       ]
     },
     {
-      "id": "arstechnica",
-      "name": "Ars Technica native RSS",
-      "url": "https://feeds.arstechnica.com/arstechnica/index",
+      "id": "amwalalghad",
+      "name": "Amwal Al Ghad native Atom",
+      "url": "https://amwalalghad.com/feed/atom/",
       "allowed_article_hosts": [
-        "arstechnica.com"
+        "amwalalghad.com",
+        "www.amwalalghad.com"
       ]
     },
     {
-      "id": "huggingface_blog",
-      "name": "Hugging Face Blog native RSS",
-      "url": "https://huggingface.co/blog/feed.xml",
+      "id": "mit_tr",
+      "name": "MIT Technology Review native RSS",
+      "url": "https://www.technologyreview.com/feed/",
       "allowed_article_hosts": [
-        "huggingface.co"
+        "www.technologyreview.com"
       ]
     },
     {
-      "id": "arxiv_cs_ai",
-      "name": "arXiv cs.AI native RSS",
-      "url": "https://export.arxiv.org/rss/cs.AI",
+      "id": "verge_ai",
+      "name": "The Verge AI native Atom",
+      "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
       "allowed_article_hosts": [
-        "arxiv.org"
+        "www.theverge.com"
       ]
     }
   ],
