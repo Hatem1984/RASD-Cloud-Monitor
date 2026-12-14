@@ -59,6 +59,12 @@ APPROVED_FEED_URLS = frozenset({
     "https://feeds.arstechnica.com/arstechnica/index",
     "https://huggingface.co/blog/feed.xml",
     "https://export.arxiv.org/rss/cs.AI",
+    "https://feeds.bbci.co.uk/news/business/rss.xml",
+    "https://techcrunch.com/category/artificial-intelligence/feed/",
+    "https://www.masrawy.com/rss/feed/206/%D8%A5%D9%82%D8%AA%D8%B5%D8%A7%D8%AF",
+    "https://amwalalghad.com/feed/atom/",
+    "https://www.technologyreview.com/feed/",
+    "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
 })
 
 
@@ -186,6 +192,66 @@ def _publisher_timestamp(node) -> tuple[datetime, str] | None:
     return timestamp, format_datetime(timestamp)
 
 
+_ATOM = "{http://www.w3.org/2005/Atom}"
+_FEED_KINDS = frozenset({"rss", "feed"})
+
+
+def _feed_kind(root) -> str:
+    """Accept a reviewed RSS 2.0 document or a reviewed Atom document only."""
+    kind = root.tag.rsplit("}", 1)[-1]
+    if kind not in _FEED_KINDS:
+        raise ValueError("not_rss")
+    return kind
+
+
+def _feed_items(root, kind):
+    if kind == "feed":
+        return root.findall(_ATOM + "entry")
+    return root.findall("./channel/item")
+
+
+def _item_title(node, kind) -> str:
+    if kind == "feed":
+        return (node.findtext(_ATOM + "title") or "").strip()
+    return (node.findtext("title") or "").strip()
+
+
+def _item_link(node, kind) -> str:
+    if kind != "feed":
+        return (node.findtext("link") or "").strip()
+    for link in node.findall(_ATOM + "link"):
+        if (link.get("rel") or "alternate") == "alternate" and (link.get("href") or "").strip():
+            return link.get("href").strip()
+    return ""
+
+
+def _item_description(node, kind) -> str:
+    if kind != "feed":
+        return node.findtext("description") or ""
+    parts = []
+    for tag in (_ATOM + "summary", _ATOM + "content"):
+        element = node.find(tag)
+        if element is not None and element.text:
+            parts.append(element.text)
+    return " ".join(parts)
+
+
+def _atom_timestamp(node):
+    """Atom published/updated, only when it carries an explicit offset."""
+    for tag in (_ATOM + "published", _ATOM + "updated"):
+        raw = (node.findtext(tag) or "").strip()
+        if not raw:
+            continue
+        try:
+            timestamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return None
+        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+            return None
+        return timestamp, raw
+    return None
+
+
 def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hours=72, *, require_complete_items=False) -> tuple[int, list[dict]]:
     """Match saved Ministry phrases in native publisher title OR excerpt.
 
@@ -195,8 +261,7 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
     if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
         raise ValueError("DTD_or_entity_forbidden")
     root = ET.fromstring(data)
-    if root.tag.rsplit("}", 1)[-1] != "rss":
-        raise ValueError("not_rss")
+    kind = _feed_kind(root)
     verified_dates = {}
     def publisher_timestamp(node):
         # Every SELECTED news article must have a timezone-aware publisher
@@ -207,7 +272,7 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
         # no article-page fetch or inclusion in a report.
         if node in verified_dates:
             return verified_dates[node]
-        dated = _publisher_timestamp(node)
+        dated = _atom_timestamp(node) if kind == "feed" else _publisher_timestamp(node)
         # A feed that declares its publisher wall clock zone (publisher_wallclock)
         # labels local time as GMT. Correct it here, before any fail-closed date
         # check, and never for a feed that does not declare the zone.
@@ -233,14 +298,14 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
         raise ValueError("naive_monitor_clock_forbidden")
     now = now.astimezone(timezone.utc)
     if require_complete_items:
-        if root.find("channel") is None:
+        if kind == "rss" and root.find("channel") is None:
             raise ValueError("rss_channel_unverifiable")
         identities = {}
-        items = root.findall("./channel/item")
+        items = _feed_items(root, kind)
         future_count = 0
         for item in items:
-            title = (item.findtext("title") or "").strip()
-            link = (item.findtext("link") or "").strip()
+            title = _item_title(item, kind)
+            link = _item_link(item, kind)
             if not title or not is_publisher_link(link, feed["allowed_article_hosts"]):
                 raise ValueError("rss_original_item_identity_unverifiable")
             # The original Masrawy RSS has unzoned pubDate. Fetching EVERY
@@ -249,7 +314,7 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
             # original RSS: one hold out of 10 items, zero ministry matches).
             # Do not relax the requirement for any relevant/published item.
             description = _native_text(
-                (item.findtext("description") or "")[:3500])[:850]
+                _item_description(item, kind)[:3500])[:850]
             relevant = (_ministry_term_present(title[:300], keywords)
                         or _ministry_term_present(description, keywords))
             timestamp_for_check = None
@@ -298,15 +363,15 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
     if feed.get("publication_date_conflict_hold") is True:
         raise ValueError("rss_original_publisher_date_conflict_hold")
     eligible, matched, ids = 0, [], set()
-    for node in root.findall("./channel/item"):
-        title = (node.findtext("title") or "").strip()[:300]
-        url = (node.findtext("link") or "").strip()
+    for node in _feed_items(root, kind):
+        title = _item_title(node, kind)[:300]
+        url = _item_link(node, kind)
         if not title or not is_publisher_link(url, feed["allowed_article_hosts"]):
             continue
         eligible += 1
         # Publisher-owned description may contain a saved phrase absent in
         # the headline. It is never substituted for a source-page screenshot.
-        description = _native_text((node.findtext("description") or "")[:3500])[:850]
+        description = _native_text(_item_description(node, kind)[:3500])[:850]
         title_match = _ministry_term_present(title, keywords)
         description_match = _ministry_term_present(description, keywords)
         if not title_match and not description_match:
