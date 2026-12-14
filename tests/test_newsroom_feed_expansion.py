@@ -24,7 +24,12 @@ class WidenedNewsroomFeeds(unittest.TestCase):
                 self.assertIn(feed["url"], APPROVED_FEED_URLS)
                 self.assertEqual(urlsplit(feed["url"]).scheme, "https")
                 self.assertTrue(feed["name"])
-                self.assertTrue(feed["allowed_article_hosts"])
+                if feed.get("google_news") is True:
+                    # Google News discovery resolves to any APPROVED_PUBLISHERS
+                    # host, so it carries no fixed article-host list.
+                    self.assertEqual(feed["allowed_article_hosts"], [])
+                else:
+                    self.assertTrue(feed["allowed_article_hosts"])
 
     def test_no_duplicate_feed_id_url_or_name(self):
         for key in ("id", "url", "name"):
