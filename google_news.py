@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -68,9 +69,16 @@ def resolve_publisher_url(google_url: str, *, fetch=None) -> tuple[str | None, s
     ident = article_id(google_url)
     if ident is None:
         return None, "google_news_article_id_missing"
-    try:
-        page = fetch(google_url).decode("utf-8", "replace")
-    except (urllib.error.URLError, OSError, ValueError):
+    page = None
+    for attempt in range(2):
+        try:
+            page = fetch(google_url).decode("utf-8", "replace")
+            break
+        except (urllib.error.URLError, OSError, ValueError):
+            page = None
+            if attempt == 0:
+                time.sleep(1.0)
+    if page is None:
         return None, "google_news_article_page_unavailable"
     signature = _SIGNATURE.search(page)
     timestamp = _TIMESTAMP.search(page)
@@ -132,7 +140,8 @@ def parse_search_feed(data: bytes, feed: dict, keywords: list[str], now: datetim
         except (TypeError, ValueError, OverflowError):
             published = None
         if published is None or published.tzinfo is None:
-            held.append({"headline": title, "reason": "google_news_date_unverifiable"})
+            held.append({"headline": title, "reason": "google_news_date_unverifiable",
+                         "publisher_host": source_host})
             continue
         if not (now - timedelta(hours=recent_hours) <= published.astimezone(timezone.utc)
                 <= now + timedelta(minutes=30)):
@@ -150,11 +159,13 @@ def parse_search_feed(data: bytes, feed: dict, keywords: list[str], now: datetim
                     title = title[: -len(tail)].strip()
                     break
         if not host:
-            held.append({"headline": title, "reason": "google_news_source_host_missing"})
+            held.append({"headline": title, "reason": "google_news_source_host_missing",
+                         "publisher_host": source_host})
             continue
         url, reason = (resolve or resolve_publisher_url)(link)
         if url is None:
-            held.append({"headline": title, "reason": reason})
+            held.append({"headline": title, "reason": reason,
+                         "publisher_host": host})
             continue
         resolved_host = urllib.parse.urlsplit(url).hostname or ""
         if resolved_host != host and not resolved_host.endswith("." + host):
