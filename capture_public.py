@@ -4,6 +4,8 @@ This is a visual-content heuristic, not proof that a page's claims are true.
 """
 from __future__ import annotations
 
+import json
+
 import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -49,7 +51,7 @@ APPROVED_PUBLISHERS = {
 }
 # An official Ministry programme may be named without the word "planning".
 # These exact topics preserve the narrow ministry brief and exclude generic economy news.
-PLANNING_TOPIC_NAMES = (
+MINISTRY_TOPIC_NAMES = (
     "وزارة التخطيط", "وزير التخطيط", "وزيرة التخطيط",
     "التخطيط والتنمية الاقتصادية", "معهد التخطيط القومي",
     "Ministry of Planning", "Planning Ministry",
@@ -64,6 +66,29 @@ PLANNING_TOPIC_NAMES = (
     "Ministry of Planning and Economic Development",
     "Egyptian Ministry of Planning",
 )
+
+
+def _owner_topic_terms() -> tuple:
+    """The owner-approved topic terms, read from the reviewed config.
+
+    Owner approval 2026-12-14 widened the brief beyond the ministry phrases:
+    the same keyword groups that admit an RSS item must also be able to prove
+    the captured publisher page is the article that matched. Reading the one
+    reviewed list keeps admission and evidence on the same terms and stops
+    the two from drifting apart.
+    """
+    try:
+        data = json.loads((Path(__file__).resolve().parent
+                           / "sources_newsroom_active.json").read_text(encoding="utf-8"))
+        terms = tuple(str(x) for x in (data.get("keywords") or ())
+                      if isinstance(x, str) and x.strip())
+    except (OSError, ValueError):
+        return ()
+    return terms
+
+
+PLANNING_TOPIC_NAMES = tuple(dict.fromkeys(
+    MINISTRY_TOPIC_NAMES + (_owner_topic_terms() or ())))
 
 
 def is_planning_publisher_page(title: str, body: str) -> bool:
