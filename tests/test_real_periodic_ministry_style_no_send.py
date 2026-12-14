@@ -56,7 +56,7 @@ class RealPeriodicWordTemplateParity(unittest.TestCase):
             self.assertEqual((len(items),held,limited),(1,0,False))
             doc=Document(word)
             self.assertEqual(len(doc.inline_shapes),1)
-            self.assertIn("تقرير المتابعة النصف ساعية",doc.tables[0].cell(0,0).text)
+            self.assertIn("تقرير المتابعة الساعية",doc.tables[0].cell(0,0).text)
             self.assertIn("رصد",doc.tables[0].cell(0,0).text)
             self.assertEqual(doc.core_properties.author,"RASD")
             self.assertIn("تحليل الرصد","\n".join(p.text for p in doc.paragraphs))
