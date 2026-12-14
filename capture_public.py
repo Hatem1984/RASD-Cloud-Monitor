@@ -48,6 +48,14 @@ APPROVED_PUBLISHERS = {
     "amwalalghad.com": frozenset({"amwalalghad.com", "www.amwalalghad.com"}),
     "technologyreview.com": frozenset({"www.technologyreview.com"}),
     "theverge.com": frozenset({"www.theverge.com"}),
+    # Owner-approved 2026-12-14 for Google News discovery: established
+    # Egyptian outlets. twaslnews, egyptbanks, bankygate, yalla.business and
+    # fintechgate stay unapproved until the owner reviews them.
+    "mubasher.info": frozenset({"mubasher.info", "www.mubasher.info"}),
+    "akhbarelyom.com": frozenset({"akhbarelyom.com", "www.akhbarelyom.com"}),
+    "almalnews.com": frozenset({"almalnews.com", "www.almalnews.com"}),
+    "albawabhnews.com": frozenset({"albawabhnews.com", "www.albawabhnews.com"}),
+    "mobtada.com": frozenset({"mobtada.com", "www.mobtada.com"}),
 }
 # An official Ministry programme may be named without the word "planning".
 # These exact topics preserve the narrow ministry brief and exclude generic economy news.
@@ -118,6 +126,16 @@ def classify_publisher_http_status(status: int | None) -> str:
     if 500 <= status <= 599:
         return "publisher_server_error"
     return "publisher_http_failure"
+
+
+def approved_publisher_for_host(host: str) -> str | None:
+    """Reviewed publisher profile that owns this exact host, or None."""
+    if not isinstance(host, str) or not host:
+        return None
+    for publisher, hosts in APPROVED_PUBLISHERS.items():
+        if host in hosts:
+            return publisher
+    return None
 
 
 def allowed_url(url: str, publisher: str, *, asset: bool = False) -> bool:
