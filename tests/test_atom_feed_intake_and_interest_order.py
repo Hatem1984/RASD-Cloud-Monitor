@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from monitor import parse_rss
-from scheduled_rasd import order_stories_for_delivery
+from scheduled_rasd import order_stories_for_delivery, select_delivery_batch
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVE = json.loads((ROOT / "sources_newsroom_active.json").read_text(encoding="utf-8"))
@@ -88,6 +88,32 @@ class InterestOrder(unittest.TestCase):
         for feed in ACTIVE["feeds"]:
             with self.subTest(feed=feed["id"]):
                 self.assertIsInstance(tiers.get(feed["id"]), int)
+
+
+class OnePublisherCannotFillTheDigest(unittest.TestCase):
+    def story(self, source, minute, ident):
+        return {"source": source, "published_at_cairo": "2026-12-14 10:%02d EET" % minute,
+                "id": ident}
+
+    def test_single_source_backlog_cannot_fill_the_digest(self):
+        stories = [self.story("Alborsa native Egyptian Economy RSS", i, "a%d" % i)
+                   for i in range(20)]
+        stories += [self.story("Amwal Al Ghad native Atom", i, "b%d" % i) for i in range(5)]
+        stories += [self.story("Al Shorouk native Economy RSS", i, "c%d" % i) for i in range(5)]
+        ordered = order_stories_for_delivery(stories, ACTIVE)
+        batch, rest = select_delivery_batch(ordered, 15)
+        sources = [s["source"] for s in batch]
+        self.assertEqual(len(batch), 15)
+        self.assertEqual(sources.count("Alborsa native Egyptian Economy RSS"), 5)
+        self.assertEqual(sources.count("Amwal Al Ghad native Atom"), 5)
+        self.assertEqual(sources.count("Al Shorouk native Economy RSS"), 5)
+        self.assertEqual(len(rest), 15)
+
+    def test_thin_day_still_fills_the_batch(self):
+        stories = [self.story("Hapi native news RSS", i, "h%d" % i) for i in range(8)]
+        batch, rest = select_delivery_batch(stories, 15)
+        self.assertEqual(len(batch), 8)
+        self.assertEqual(rest, [])
 
 
 if __name__ == "__main__":
