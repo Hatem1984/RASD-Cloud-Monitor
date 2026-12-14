@@ -65,6 +65,10 @@ APPROVED_FEED_URLS = frozenset({
     "https://amwalalghad.com/feed/atom/",
     "https://www.technologyreview.com/feed/",
     "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+    "https://news.google.com/rss/search?q=%22%D9%88%D8%B2%D9%8A%D8%B1+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7%22&hl=ar&gl=EG&ceid=EG%3Aar",
+    "https://news.google.com/rss/search?q=%22%D9%88%D8%B2%D8%A7%D8%B1%D8%A9+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7+%D9%88%D8%A7%D9%84%D8%AA%D8%B9%D8%A7%D9%88%D9%86+%D8%A7%D9%84%D8%AF%D9%88%D9%84%D9%8A%22&hl=ar&gl=EG&ceid=EG%3Aar",
+    "https://news.google.com/rss/search?q=%22%D9%85%D8%B9%D9%87%D8%AF+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7+%D8%A7%D9%84%D9%82%D9%88%D9%85%D9%8A%22&hl=ar&gl=EG&ceid=EG%3Aar",
+    "https://news.google.com/rss/search?q=%22%D9%88%D8%B2%D9%8A%D8%B1%D8%A9+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7%22&hl=ar&gl=EG&ceid=EG%3Aar",
 })
 
 
@@ -549,9 +553,24 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
             data = None
             try:
                 data = fetch(feed["url"], config["max_feed_bytes"])
-                count, matches = parse_rss(data, feed, config["keywords"], checked,
-                                           config["recent_hours"],
-                                           require_complete_items=require_complete_items)
+                if feed.get("google_news") is True:
+                    from google_news import parse_search_feed
+                    count, matches, google_held = parse_search_feed(
+                        data, feed, config["keywords"], checked,
+                        config["recent_hours"])
+                    for row in matches:
+                        row["id"] = article_id(row["url"])
+                    matches = [row for row in matches if row["id"]]
+                    for row in google_held:
+                        print("::warning::RASD_GOOGLE_NEWS_HOLD"
+                              " publisher=%r reason=%s"
+                              % (row.get("publisher_host") or "unknown",
+                                 row.get("reason", "other")), flush=True)
+                else:
+                    count, matches = parse_rss(
+                        data, feed, config["keywords"], checked,
+                        config["recent_hours"],
+                        require_complete_items=require_complete_items)
                 record.update(
                     status="ok", verified_links=count,
                     headline_matches=len(matches),

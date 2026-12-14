@@ -78,7 +78,11 @@
     "bbcworld": 5,
     "cnbc_top": 5,
     "un_news": 5,
-    "masrawy": 1
+    "masrawy": 1,
+    "gnews_planning_minister": 0,
+    "gnews_planning_ministry": 0,
+    "gnews_planning_institute": 0,
+    "gnews_planning_minister_f": 0
   },
   "keywords": [
     "وزارة التخطيط",
@@ -342,6 +346,34 @@
       "allowed_article_hosts": [
         "www.theverge.com"
       ]
+    },
+    {
+      "id": "gnews_planning_minister",
+      "name": "Google News: وزير التخطيط",
+      "url": "https://news.google.com/rss/search?q=%22%D9%88%D8%B2%D9%8A%D8%B1+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7%22&hl=ar&gl=EG&ceid=EG%3Aar",
+      "google_news": true,
+      "allowed_article_hosts": []
+    },
+    {
+      "id": "gnews_planning_ministry",
+      "name": "Google News: وزارة التخطيط والتعاون الدولي",
+      "url": "https://news.google.com/rss/search?q=%22%D9%88%D8%B2%D8%A7%D8%B1%D8%A9+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7+%D9%88%D8%A7%D9%84%D8%AA%D8%B9%D8%A7%D9%88%D9%86+%D8%A7%D9%84%D8%AF%D9%88%D9%84%D9%8A%22&hl=ar&gl=EG&ceid=EG%3Aar",
+      "google_news": true,
+      "allowed_article_hosts": []
+    },
+    {
+      "id": "gnews_planning_institute",
+      "name": "Google News: معهد التخطيط القومي",
+      "url": "https://news.google.com/rss/search?q=%22%D9%85%D8%B9%D9%87%D8%AF+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7+%D8%A7%D9%84%D9%82%D9%88%D9%85%D9%8A%22&hl=ar&gl=EG&ceid=EG%3Aar",
+      "google_news": true,
+      "allowed_article_hosts": []
+    },
+    {
+      "id": "gnews_planning_minister_f",
+      "name": "Google News: وزيرة التخطيط",
+      "url": "https://news.google.com/rss/search?q=%22%D9%88%D8%B2%D9%8A%D8%B1%D8%A9+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7%22&hl=ar&gl=EG&ceid=EG%3Aar",
+      "google_news": true,
+      "allowed_article_hosts": []
     }
   ],
   "max_feed_bytes": 1500000,
