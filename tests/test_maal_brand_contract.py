@@ -17,7 +17,7 @@ class RASDBrandTransition(unittest.TestCase):
         self.assertNotIn("مآل |", s)
         self.assertIn("رصد | أخبار جديدة من الفحص الدوري", s)
         self.assertIn("رصد | التقرير المجمع للأخبار المرسلة", s)
-        self.assertIn("رصد | تقرير حالة المتابعة الساعية", s)
+        self.assertIn("رصد | تقرير حالة المتابعة النصف ساعية", s)
         self.assertIn("تقرير رصد للمتابعة والتحليل", s)
 
     def test_report_word_contains_new_brand_without_fake_evidence(self):
