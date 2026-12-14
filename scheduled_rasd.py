@@ -349,8 +349,19 @@ def protected_credentials() -> tuple[str, str, str, PrivateGitHubLedger]:
 def validate_story(item: dict, config: dict) -> None:
     if item.get("id") != article_id(item.get("url", "")):
         raise ValueError("untrusted_story_identifier")
-    matches = [f for f in config["feeds"] if f["name"] == item.get("source")]
-    if len(matches) != 1 or urlsplit(item["url"]).hostname not in matches[0]["allowed_article_hosts"]:
+    by_name = [f for f in config["feeds"] if f["name"] == item.get("source")]
+    feed = by_name[0] if len(by_name) == 1 else None
+    if feed is None and item.get("feed_id"):
+        by_id = [f for f in config["feeds"] if f["id"] == item["feed_id"]]
+        feed = by_id[0] if len(by_id) == 1 else None
+    if feed is None:
+        raise ValueError("unapproved_news_publisher")
+    host = urlsplit(item["url"]).hostname
+    if feed.get("google_news") is True:
+        from capture_public import approved_publisher_for_host
+        if approved_publisher_for_host(host) is None:
+            raise ValueError("unapproved_news_publisher")
+    elif host not in feed["allowed_article_hosts"]:
         raise ValueError("unapproved_news_publisher")
     if not item.get("headline") or not item.get("published_at_cairo"):
         raise ValueError("incomplete_story")
