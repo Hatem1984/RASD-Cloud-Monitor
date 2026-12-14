@@ -424,6 +424,12 @@ def discover_interval_news(config: dict, now: datetime, *, inspector=inspect,
                "source": candidate["source"], "url": candidate["url"],
                "published_at_cairo": stamp.astimezone(CAIRO).strftime("%Y-%m-%d %H:%M %Z"),
                "published_display_cairo": cairo_display_time(stamp)}
+        # A Google-discovered item is published by an outlet that has no feed
+        # of its own in the config, so its feed identity and reviewed publisher
+        # must travel with the story or the delivery gates cannot re-validate it.
+        for key in ("feed_id", "publisher"):
+            if candidate.get(key):
+                row[key] = candidate[key]
         if candidate.get("publisher")=="elbalad.news":
             row["published"]=candidate["published"]
         newest.setdefault(row["id"], (stamp, row))
