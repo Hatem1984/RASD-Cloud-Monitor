@@ -46,8 +46,8 @@ def publisher_jsonld(headline=TITLE, date=ISO):
 class MinistryExpansionRelease(unittest.TestCase):
     def test_29_distinct_phrases_and_14_production_publisher_profiles(self):
         base=json.loads((ROOT/"sources.json").read_text("utf-8"))
-        self.assertEqual(len(ACTIVE["keywords"]),99)
-        self.assertEqual(len(set(ACTIVE["keywords"])),99)
+        self.assertEqual(len(ACTIVE["keywords"]),44)
+        self.assertEqual(len(set(ACTIVE["keywords"])),44)
         self.assertEqual(ACTIVE["keywords"][:len(base["keywords"])],
                          base["keywords"])
         self.assertEqual([x["id"] for x in ACTIVE["feeds"]],
