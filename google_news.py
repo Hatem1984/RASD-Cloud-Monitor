@@ -1,0 +1,168 @@
+"""Google News search-feed intake that resolves every item to its publisher.
+
+A Google News search feed is discovery only. Every delivered story must carry
+the ORIGINAL publisher URL, so each matching item is resolved back to the
+publisher article before it can enter a report. Resolution uses the same
+endpoint the Google News page itself calls when a reader opens a headline:
+the article page exposes a signature and timestamp, and the batchexecute call
+returns the publisher URL. Nothing is inferred: an item whose redirect cannot
+be resolved is held with a reason code and never delivered as a Google link.
+"""
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from xml.etree import ElementTree as ET
+
+BATCH_URL = "https://news.google.com/_/DotsSplashUi/data/batchexecute"
+SEARCH_URL = "https://news.google.com/rss/search"
+USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+MAX_ARTICLE_BYTES = 3_000_000
+_SIGNATURE = re.compile(r'data-n-a-sg="([^"]+)"')
+_TIMESTAMP = re.compile(r'data-n-a-ts="(\d+)"')
+_RESULT_URL = re.compile(r'https?://(?!news\.google\.com)[^\\"]+')
+
+
+def search_feed_url(query: str, *, hl: str = "ar", gl: str = "EG",
+                    ceid: str = "EG:ar") -> str:
+    """Exact reviewed Google News search endpoint for one ministry query."""
+    return SEARCH_URL + "?" + urllib.parse.urlencode(
+        {"q": query, "hl": hl, "gl": gl, "ceid": ceid})
+
+
+def _fetch(url: str, *, data: bytes | None = None, timeout: int = 25) -> bytes:
+    headers = {"User-Agent": USER_AGENT}
+    if data is None:
+        headers["Accept-Encoding"] = "gzip"
+    else:
+        headers["Content-Type"] = "application/x-www-form-urlencoded;charset=UTF-8"
+    request = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        body = response.read(MAX_ARTICLE_BYTES)
+        if body[:2] == b"\x1f\x8b":
+            import gzip
+            body = gzip.decompress(body)
+        return body
+
+
+def article_id(google_url: str) -> str | None:
+    """The opaque article id inside a news.google.com/rss/articles/ link."""
+    if not isinstance(google_url, str):
+        return None
+    marker = "/articles/"
+    if "news.google.com" not in google_url or marker not in google_url:
+        return None
+    tail = google_url.split(marker, 1)[1]
+    ident = tail.split("?", 1)[0].strip()
+    return ident or None
+
+
+def resolve_publisher_url(google_url: str, *, fetch=None) -> tuple[str | None, str]:
+    """Return (publisher_url, reason). Reason is "ok" or a fixed code."""
+    fetch = _fetch if fetch is None else fetch
+    ident = article_id(google_url)
+    if ident is None:
+        return None, "google_news_article_id_missing"
+    try:
+        page = fetch(google_url).decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None, "google_news_article_page_unavailable"
+    signature = _SIGNATURE.search(page)
+    timestamp = _TIMESTAMP.search(page)
+    if signature is None or timestamp is None:
+        return None, "google_news_signature_unavailable"
+    payload = json.dumps([[["Fbv4je", json.dumps([
+        "garturlreq",
+        [["X", "X", ["X", "X"], None, None, 1, 1, "US:en", None, 1,
+          None, None, None, None, None, 0, 1],
+         "X", "X", 1, [1, 1, 1], 1, 1, None, 0, 0, None, 0],
+        ident, int(timestamp.group(1)), signature.group(1)])]]])
+    try:
+        body = fetch(BATCH_URL,
+                     data=urllib.parse.urlencode({"f.req": payload}).encode()
+                     ).decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None, "google_news_batch_unavailable"
+    match = _RESULT_URL.search(body)
+    if match is None:
+        return None, "google_news_target_unresolved"
+    target = match.group(0).replace("\\u003d", "=").replace("\\u0026", "&")
+    target = target.rstrip('",')
+    if not target.startswith("https://"):
+        return None, "google_news_target_not_https"
+    return target, "ok"
+
+
+def parse_search_feed(data: bytes, feed: dict, keywords: list[str], now: datetime,
+                      recent_hours: int, *, resolve=None) -> tuple[int, list[dict], list[dict]]:
+    """Match saved ministry phrases, then resolve each match to its publisher.
+
+    Returns (eligible_count, matched_rows, held_rows). Held rows never enter a
+    report; each carries a fixed reason code for the run log.
+    """
+    from monitor import _ministry_term_present, _native_text
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("naive_google_news_clock_forbidden")
+    root = ET.fromstring(data)
+    items = root.findall("./channel/item")
+    matched, held, eligible = [], [], 0
+    for item in items:
+        title = _native_text(item.findtext("title") or "")[:300]
+        link = (item.findtext("link") or "").strip()
+        raw_date = (item.findtext("pubDate") or "").strip()
+        source = item.find("source")
+        source_host = ""
+        source_name = ""
+        if source is not None:
+            source_host = (source.get("url") or "").strip()
+            source_name = _native_text(source.text or "").strip()
+        if not title or not link:
+            continue
+        eligible += 1
+        if not (_ministry_term_present(title, keywords)):
+            continue
+        try:
+            published = parsedate_to_datetime(raw_date)
+        except (TypeError, ValueError, OverflowError):
+            published = None
+        if published is None or published.tzinfo is None:
+            held.append({"headline": title, "reason": "google_news_date_unverifiable"})
+            continue
+        if not (now - timedelta(hours=recent_hours) <= published.astimezone(timezone.utc)
+                <= now + timedelta(minutes=30)):
+            continue
+        host = urllib.parse.urlsplit(source_host).hostname or ""
+        if not host:
+            held.append({"headline": title, "reason": "google_news_source_host_missing"})
+            continue
+        url, reason = (resolve or resolve_publisher_url)(link)
+        if url is None:
+            held.append({"headline": title, "reason": reason})
+            continue
+        resolved_host = urllib.parse.urlsplit(url).hostname or ""
+        if resolved_host != host and not resolved_host.endswith("." + host):
+            held.append({"headline": title, "reason": "google_news_publisher_host_mismatch",
+                             "publisher_host": resolved_host})
+            continue
+        from capture_public import approved_publisher_for_host
+        if approved_publisher_for_host(resolved_host) is None:
+            held.append({"headline": title, "reason": "google_news_publisher_not_approved",
+                             "publisher_host": resolved_host})
+            continue
+        matched.append({
+            "id": None,
+            "source": source_name or host,
+            "publisher_host": host,
+            "feed_id": feed.get("id"),
+            "headline": title,
+            "url": url,
+            "published": published.strftime("%a, %d %b %Y %H:%M:%S %z"),
+            "publisher_excerpt": _native_text(item.findtext("description") or "")[:850],
+            "match_origin": "title",
+        })
+    return eligible, matched, held
