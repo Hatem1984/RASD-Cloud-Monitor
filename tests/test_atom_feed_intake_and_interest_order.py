@@ -92,3 +92,23 @@ class InterestOrder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EvidenceGateMatchesTheApprovedTopics(unittest.TestCase):
+    def test_capture_topic_terms_are_the_owner_approved_keywords(self):
+        from capture_public import PLANNING_TOPIC_NAMES
+        for keyword in ACTIVE["keywords"]:
+            with self.subTest(keyword=keyword):
+                self.assertIn(keyword, PLANNING_TOPIC_NAMES)
+        self.assertIn("National Planning Institute", PLANNING_TOPIC_NAMES)
+
+    def test_business_page_passes_the_evidence_gate(self):
+        from capture_public import is_planning_publisher_page
+        self.assertTrue(is_planning_publisher_page(
+            "جايكا تدعم مشاركة 5 شركات ناشئة مصرية في قمة للتكنولوجيا",
+            "نص الصفحة عن الشركات الناشئة وريادة الأعمال في مصر"))
+        self.assertTrue(is_planning_publisher_page(
+            "وزير التخطيط: البرنامج الوطني للتحول الاقتصادي",
+            "نص الصفحة"))
+        self.assertFalse(is_planning_publisher_page(
+            "مباراة الأهلي والزمالك تنتهي بالتعادل", "نص الصفحة عن كرة القدم"))
