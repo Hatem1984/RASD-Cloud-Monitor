@@ -22,7 +22,7 @@ class NewRASDIdentityNoSend(unittest.TestCase):
         scheduled = Path("scheduled_rasd.py").read_text(encoding="utf-8")
         self.assertIn("رصد | أخبار جديدة من الفحص الدوري", scheduled)
         self.assertIn("رصد | التقرير المجمع للأخبار المرسلة", scheduled)
-        self.assertIn("رصد | تقرير حالة المتابعة الساعية", scheduled)
+        self.assertIn("رصد | تقرير حالة المتابعة النصف ساعية", scheduled)
         self.assertIn("رصد | تقرير حالة المتابعة: لا أخبار", scheduled)
         self.assertIn("رصد | تقرير حالة: أخبار مُرسلة", scheduled)
 
