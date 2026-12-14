@@ -51,7 +51,7 @@ class MinistryExpansionRelease(unittest.TestCase):
         self.assertEqual(ACTIVE["keywords"][:len(base["keywords"])],
                          base["keywords"])
         self.assertEqual([x["id"] for x in ACTIVE["feeds"]],
-                         ['hapi', 'almasryalyoum', 'shorouk', 'alborsa', 'masrawy', 'almessa', 'elbalad', 'vetogate', 'dailynewsegypt', 'egyptindependent', 'egyptianstreets', 'skynewsarabia', 'inp_official', 'alnaharegypt', 'aawsat', 'cnnarabic', 'bbcarabic', 'aljazeera_ar', 'khaleejtimes_business', 'bbcworld', 'un_news', 'cnbc_top', 'techcrunch', 'amwalalghad', 'mit_tr', 'verge_ai'])
+                         ['hapi', 'almasryalyoum', 'shorouk', 'alborsa', 'masrawy', 'almessa', 'elbalad', 'vetogate', 'dailynewsegypt', 'egyptindependent', 'egyptianstreets', 'skynewsarabia', 'inp_official', 'alnaharegypt', 'aawsat', 'cnnarabic', 'bbcarabic', 'aljazeera_ar', 'khaleejtimes_business', 'bbcworld', 'un_news', 'cnbc_top', 'techcrunch', 'amwalalghad', 'mit_tr', 'verge_ai', 'gnews_planning_minister', 'gnews_planning_ministry', 'gnews_planning_institute', 'gnews_planning_minister_f'])
         for phrase in ("المعهد القومي للتخطيط",
                        "خطة التنمية الاقتصادية والاجتماعية",
                        "الخطة الاستثمارية للدولة",
