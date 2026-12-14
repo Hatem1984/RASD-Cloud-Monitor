@@ -19,21 +19,16 @@ class ActiveNewsroomProfile(unittest.TestCase):
         # are production terms but NEW publisher candidates remain QA-only.
         self.assertEqual(active["keywords"][:len(a["keywords"])], a["keywords"])
         self.assertEqual(active["keywords"][:len(s["keywords"])], s["keywords"])
-        self.assertEqual(len(active["keywords"]), 29)
-        self.assertEqual(len(set(active["keywords"])), 29)
+        self.assertEqual(len(active["keywords"]), 99)
+        self.assertEqual(len(set(active["keywords"])), 99)
         self.assertEqual(active["feeds"][:2], a["feeds"])
         self.assertEqual(active["feeds"][2:3], s["feeds"])
         self.assertEqual(active["feeds"][3]["id"], "alborsa")
         self.assertEqual([x["id"] for x in active["feeds"]],
-                         ["hapi", "almasryalyoum", "shorouk", "alborsa", "masrawy"] + ['almessa', 'elbalad', 'vetogate', 'dailynewsegypt', 'egyptindependent', 'egyptianstreets', 'skynewsarabia', 'inp_official', 'alnaharegypt',
-                          'aawsat', 'cnnarabic', 'bbcarabic', 'aljazeera_ar',
-                          'khaleejtimes_business', 'khaleejtimes_top', 'bbcworld',
-                          'aljazeera_en', 'guardian_world', 'npr_world', 'un_news',
-                          'cnbc_top', 'techcrunch', 'arstechnica', 'huggingface_blog',
-                          'arxiv_cs_ai'])
+                         ['hapi', 'almasryalyoum', 'shorouk', 'alborsa', 'masrawy', 'almessa', 'elbalad', 'vetogate', 'dailynewsegypt', 'egyptindependent', 'egyptianstreets', 'skynewsarabia', 'inp_official', 'alnaharegypt', 'aawsat', 'cnnarabic', 'bbcarabic', 'aljazeera_ar', 'khaleejtimes_business', 'bbcworld', 'un_news', 'cnbc_top', 'techcrunch', 'amwalalghad', 'mit_tr', 'verge_ai'])
         self.assertEqual(active["recent_hours"], a["recent_hours"])
         self.assertEqual(active["max_feed_bytes"], a["max_feed_bytes"])
-        self.assertEqual(len(active["feeds"]), 30)
+        self.assertEqual(len(active["feeds"]), 26)
         self.assertEqual(active["feeds"][4]["id"], "masrawy")
         for item in active["feeds"]:
             self.assertIn(item["url"], APPROVED_FEED_URLS)
@@ -48,7 +43,9 @@ class ActiveNewsroomProfile(unittest.TestCase):
                            "www.aljazeera.net", "www.khaleejtimes.com", "www.bbc.co.uk",
                            "www.aljazeera.com", "www.theguardian.com", "www.npr.org",
                            "news.un.org", "www.cnbc.com", "techcrunch.com",
-                           "arstechnica.com", "huggingface.co", "arxiv.org"}
+                           "arstechnica.com", "huggingface.co", "arxiv.org",
+                           "amwalalghad.com", "www.amwalalghad.com",
+                           "www.technologyreview.com", "www.theverge.com"}
                 for domain in item["allowed_article_hosts"]))
 
     def test_original_shorouk_page_is_an_approved_newsroom_publisher(self):
@@ -61,7 +58,7 @@ class ActiveNewsroomProfile(unittest.TestCase):
     def test_no_railway_dependency_or_unreviewed_external_feed(self):
         active = json.loads((ROOT / "sources_newsroom_active.json").read_text(encoding="utf-8"))
         self.assertNotIn("railway", json.dumps(active).lower())
-        self.assertEqual(len({x["url"] for x in active["feeds"]}), 30)
+        self.assertEqual(len({x["url"] for x in active["feeds"]}), 26)
 
 
 if __name__ == "__main__":

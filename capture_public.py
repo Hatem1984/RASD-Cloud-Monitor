@@ -43,6 +43,9 @@ APPROVED_PUBLISHERS = {
     "arstechnica.com": frozenset({"arstechnica.com"}),
     "huggingface.co": frozenset({"huggingface.co"}),
     "arxiv.org": frozenset({"arxiv.org"}),
+    "amwalalghad.com": frozenset({"amwalalghad.com", "www.amwalalghad.com"}),
+    "technologyreview.com": frozenset({"www.technologyreview.com"}),
+    "theverge.com": frozenset({"www.theverge.com"}),
 }
 # An official Ministry programme may be named without the word "planning".
 # These exact topics preserve the narrow ministry brief and exclude generic economy news.

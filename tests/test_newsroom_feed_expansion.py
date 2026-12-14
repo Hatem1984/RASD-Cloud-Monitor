@@ -44,17 +44,20 @@ class WidenedNewsroomFeeds(unittest.TestCase):
     def test_widened_categories_are_present(self):
         ids = {f["id"] for f in ACTIVE["feeds"]}
         for expected in ("aawsat", "cnnarabic", "bbcarabic", "aljazeera_ar",
-                         "bbcworld", "aljazeera_en", "guardian_world",
-                         "cnbc_top", "techcrunch", "arstechnica", "un_news"):
+                         "bbcworld", "cnbc_top", "techcrunch", "un_news",
+                         "amwalalghad", "mit_tr", "verge_ai"):
             with self.subTest(feed=expected):
                 self.assertIn(expected, ids)
-        self.assertGreaterEqual(len(ids), 30)
+        self.assertGreaterEqual(len(ids), 26)
 
-    def test_keyword_scope_is_unchanged(self):
-        # Widening sources must not widen the ministry brief.
+    def test_keyword_scope_keeps_the_ministry_brief_first(self):
+        # The ministry brief stays the documented scope; the owner-approved
+        # business/SME/AI groups are appended after it and never replace it.
         self.assertEqual(ACTIVE["scope"],
                          "Egyptian Ministry of Planning - publicly published news only")
-        self.assertEqual(len(ACTIVE["keywords"]), 29)
+        self.assertEqual(len(ACTIVE["keywords"]), 99)
+        self.assertEqual(len(ACTIVE["keyword_groups"]["ministry_planning"]), 29)
+        self.assertEqual(ACTIVE["keywords"][:29], ACTIVE["keyword_groups"]["ministry_planning"])
 
 
 if __name__ == "__main__":
