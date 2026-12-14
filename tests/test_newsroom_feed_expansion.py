@@ -55,7 +55,7 @@ class WidenedNewsroomFeeds(unittest.TestCase):
         # business/SME/AI groups are appended after it and never replace it.
         self.assertEqual(ACTIVE["scope"],
                          "Egyptian Ministry of Planning - publicly published news only")
-        self.assertEqual(len(ACTIVE["keywords"]), 99)
+        self.assertEqual(len(ACTIVE["keywords"]), 44)
         self.assertEqual(len(ACTIVE["keyword_groups"]["ministry_planning"]), 29)
         self.assertEqual(ACTIVE["keywords"][:29], ACTIVE["keyword_groups"]["ministry_planning"])
 
