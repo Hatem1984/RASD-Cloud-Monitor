@@ -13,7 +13,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from capture_public import APPROVED_PUBLISHERS, allowed_url, capture_publisher
+from capture_public import approved_publisher_for_host, APPROVED_PUBLISHERS, allowed_url, capture_publisher
 from delivery_bridge import PrivateGitHubLedger, deliver_reserved
 from monitor import article_id, canonical_url, inspect
 
@@ -68,9 +68,18 @@ def candidate_from_feed(article: dict, config: dict, now: datetime) -> dict | No
         return None
     if any(mark in headline for mark in ("\r", "\n")):
         return None
-    feed = next((x for x in config["feeds"] if x["name"] == article.get("source")), None)
+    by_name = [x for x in config["feeds"] if x["name"] == article.get("source")]
+    feed = by_name[0] if len(by_name) == 1 else None
+    if feed is None and article.get("feed_id"):
+        by_id = [x for x in config["feeds"] if x["id"] == article.get("feed_id")]
+        feed = by_id[0] if len(by_id) == 1 else None
     host = urlsplit(url).hostname
-    if not feed or host not in feed["allowed_article_hosts"]:
+    if feed is None:
+        return None
+    if feed.get("google_news") is True:
+        if approved_publisher_for_host(host) is None:
+            return None
+    elif host not in feed["allowed_article_hosts"]:
         return None
     publisher = next((base for base in APPROVED_PUBLISHERS if
                       allowed_url(url, base)), None)
