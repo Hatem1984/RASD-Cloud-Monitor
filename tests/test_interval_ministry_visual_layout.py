@@ -55,7 +55,7 @@ class IntervalSameFinalWordLayout(unittest.TestCase):
             self.assertIn("مواد مطابقة معلّقة ولم تُسلّم: 1", text)
             self.assertNotIn("سبق إرسالها", text)
             self.assertNotIn("وفق سجل التسليم فقط", text)
-            self.assertIn("تقرير المتابعة النصف ساعية", hourly.tables[0].cell(0, 0).text)
+            self.assertIn("تقرير المتابعة الساعية", hourly.tables[0].cell(0, 0).text)
 
     def test_hourly_uses_same_daily_cover_and_original_cards(self):
         with tempfile.TemporaryDirectory() as directory:
