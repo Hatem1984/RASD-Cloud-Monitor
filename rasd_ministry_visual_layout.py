@@ -146,8 +146,10 @@ def _cover(doc, *, date_label: str, period_label: str, stories: int, sites: int,
     _run(p, "المواقع الإلكترونية", size=25, bold=True, color=WHITE)
     if report_period == "interval":
         p = cell.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        period_label_ar = ("تقرير المتابعة النصف ساعية" if report_kind == "half_hourly"
-                           else "تقرير المتابعة الساعية")
+        # Owner decision 2026-12-14: the delivered report is hourly, so the
+        # cover label says hourly even though the internal report_kind value
+        # stays "half_hourly" for compatibility.
+        period_label_ar = "تقرير المتابعة الساعية"
         _run(p, period_label_ar, size=17, bold=True, color=GOLD)
     if volume_label:
         p = cell.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
