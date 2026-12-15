@@ -14,6 +14,7 @@ import re
 import smtplib
 import ssl
 import tempfile
+import traceback
 from datetime import date, datetime, time, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from email.message import EmailMessage
@@ -354,11 +355,20 @@ def validate_story(item: dict, config: dict) -> None:
     if feed is None and item.get("feed_id"):
         by_id = [f for f in config["feeds"] if f["id"] == item["feed_id"]]
         feed = by_id[0] if len(by_id) == 1 else None
-    if feed is None:
-        raise ValueError("unapproved_news_publisher")
     host = urlsplit(item["url"]).hostname
-    if feed.get("google_news") is True:
-        from capture_public import approved_publisher_for_host
+    from capture_public import approved_publisher_for_host
+    if feed is None:
+        # Owner decision 2026-12-15: an item accepted earlier can be stored
+        # without a feed identity. A Google-discovered story carries the
+        # publisher's own name in `source` and, before this change, no
+        # feed_id, so no config feed matches it. It was already delivered
+        # under an approved publisher, so re-accept it only when its host is
+        # an approved publisher. That is the exact trust check the Google
+        # News discovery path applies before delivery: no new publisher is
+        # trusted and no other delivery gate is relaxed.
+        if approved_publisher_for_host(host) is None:
+            raise ValueError("unapproved_news_publisher")
+    elif feed.get("google_news") is True:
         if approved_publisher_for_host(host) is None:
             raise ValueError("unapproved_news_publisher")
     elif host not in feed["allowed_article_hosts"]:
@@ -692,7 +702,9 @@ def reserve_stories(ledger: PrivateGitHubLedger, stories: list[dict],
             "kind": "interval_item", "day_cairo": report_day,
             "news": {k: item[k] for k in (
                 "id", "headline", "publisher_excerpt", "source", "url",
-                "published_at_cairo", "published_display_cairo")},
+                "published_at_cairo", "published_display_cairo")}
+                     | {k: item[k] for k in ("feed_id", "publisher")
+                        if item.get(k)},
         })
     ledger.write(state, sha)  # Independent readback enforces durable reservation.
 
@@ -950,7 +962,9 @@ def send_empty_interval_status(*, ledger: PrivateGitHubLedger,
 
 
 def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
+    phase("start:" + mode)
     require_github_scheduler()
+    phase("schedule_authorized")
     now = datetime.now(timezone.utc) if clock is None else clock
     schedule_kind = os.environ.get("RASD_JOB_CRON", "")
     owner_control = os.environ.get("GITHUB_WORKFLOW_REF") == OWNER_CONTROL_WORKFLOW
@@ -1019,18 +1033,22 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 "smtp_accepted": False, "cas_mutated": False,
                 "private_ledger_read": False}
     sender, recipient, password, ledger = protected_credentials()
+    phase("credentials_and_ledger_ready")
     config = json.loads(Path("sources_newsroom_active.json").read_text(encoding="utf-8"))
     window, day, start = cairo_window(now)
     if recovery:
         day, _within_approved_recovery_age = automatic_daily_recovery_window(now)
     state, _ = ledger.read()
+    phase("ledger_state_loaded")
     with tempfile.TemporaryDirectory(prefix="rasd-scheduled-") as folder:
         output = Path(folder)
         if mode in ("interval", "interval_owner_once"):
+            phase("discovery_start")
             health = []
             available = discover_interval_news(
                 config, now, allow_degraded=True, source_records=health,
                 **({"age_hours":48} if mode == "interval_owner_once" else {}))
+            phase("discovery_done")
             if mode == "interval_owner_once":
                 # Retrospective only: strictly Oct23 publisher timestamps.
                 available = [a for a in available
@@ -1070,6 +1088,7 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
             stories, backlog = select_delivery_batch(
                 stories, MAX_BATCH,
                 per_source_cap=config.get("max_batch_per_source", MAX_BATCH))
+            phase("selection_done")
             waiting = len(backlog)
             if waiting:
                 print("::warning::RASD_VERIFIED_STORIES_BACKLOG_PENDING="
@@ -1115,20 +1134,24 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                     window=window, start=start, now=now, output=output,
                     held_articles=len(stories), waiting_articles=waiting,
                     held_items=held_items)
+            phase("interval_word_ready")
             # Only successfully captured/embedded originals enter private CAS.
             # Blocked items remain unsent, so later scheduled scans can retry.
             prepared_pair = prepare_report_pair(doc)
             reserve_stories(ledger, delivered, day)
             message_key = digest_key("interval:" + window + ":" + ",".join(x["id"] for x in delivered))
             subject = title + (" [تغطية جزئية/متأخرة]" if limited or waiting else "")
+            phase("interval_smtp_start")
             receipt = send_one_word(doc, sender=sender, recipient=recipient,
                                     password=password, subject=subject, key=message_key,
                                     prepared_pair=prepared_pair)
+            phase("interval_smtp_accepted")
             # SMTP accepts exactly one Word message containing N stories.
             # Persist all N receipts together in ONE private CAS commit, not
             # N separate writes that can leave a half-accepted daily rollup.
             ledger.mark_smtp_accepted_many(
                 [article["id"] for article in delivered], receipt)
+            phase("interval_ledger_committed")
             return {"status": "smtp_accepted_unconfirmed_inbox",
                     "items": len(delivered), "source_limited": bool(limited or waiting),
                     "original_screenshots_held": held_count,
@@ -1165,7 +1188,9 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                         "manual_reconciliation_required": True,
                     }
                 raise RuntimeError("daily_rollup_ledger_status_invalid")
+            phase("rollup_start")
             stories = news_for_rollup(state, day, config)
+            phase("rollup_items_validated")
             day_label, end_label = cairo_rollup_label(day)
             if not stories:
                 # No accepted verified newsroom items is itself a genuine
@@ -1334,7 +1359,9 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 mail_args["body_text"]=(mail_args.get("body_text") or
                     "التقرير الصحفي المجمع مرفق في ملف Word.\n")+(
                     "تعذر استكمال قسم الأخبار ذات الساعة غير المؤكدة؛ حُفظ التقرير الأساسي.\n")
+            phase("rollup_smtp_start")
             receipt = send_one_word(doc, prepared_pair=prepared_pair, **mail_args)
+            phase("rollup_smtp_accepted")
             if date_only_rows:
                 from daily_date_only_press import accept_daily
                 accept_daily(ledger,rollup_key,date_only_rows,receipt)
@@ -1433,6 +1460,61 @@ def safe_scheduled_hold_reason(error: Exception) -> str:
     return "other_held_failure"
 
 
+# Bounded, fixed-shape failure diagnosis for the public Actions run summary.
+# Only a coarse phase trail, the exception type, a scrubbed message and the
+# last frames are exposed: never article bodies, private ledger content,
+# credentials or an arbitrary exception string from an untrusted response.
+PHASE_BREADCRUMBS: list[str] = []
+MAX_PHASE_BREADCRUMBS = 40
+SUMMARY_MAX_LINES = 40
+_SECRET_ENV_NAME = re.compile(r"(PASSWORD|TOKEN|SECRET|CREDENTIAL|KEY)", re.I)
+
+
+def phase(name: str) -> None:
+    """Record one coarse phase marker so a later failure names its stage."""
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", name):
+        return
+    PHASE_BREADCRUMBS.append(name)
+    del PHASE_BREADCRUMBS[:-MAX_PHASE_BREADCRUMBS]
+
+
+def scrub_secrets(text: str) -> str:
+    """Remove configured secret values from text before it leaves the runner."""
+    cleaned = text
+    for key, value in os.environ.items():
+        if (_SECRET_ENV_NAME.search(key) and isinstance(value, str)
+                and len(value) >= 8):
+            cleaned = cleaned.replace(value, "<redacted>")
+    return cleaned
+
+
+def failure_diagnostics(error: BaseException) -> str:
+    """Exception type, scrubbed message, phase trail and last frames only."""
+    lines = [
+        "RASD_FAILURE_TYPE=" + type(error).__name__,
+        "RASD_FAILURE_MESSAGE=" + scrub_secrets(str(error))[:600],
+        "RASD_FAILURE_PHASES=" + (",".join(PHASE_BREADCRUMBS[-12:]) or "none"),
+    ]
+    for frame in traceback.extract_tb(error.__traceback__)[-5:]:
+        lines.append("RASD_FAILURE_FRAME=" + Path(frame.filename).name
+                     + ":" + str(frame.lineno) + ":" + frame.name)
+    return "\n".join(lines[:SUMMARY_MAX_LINES])
+
+
+def write_failure_diagnostics(error: BaseException) -> None:
+    """Print the diagnosis and mirror it into the run summary when available."""
+    block = failure_diagnostics(error)
+    print(block, flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
+    if not summary:
+        return
+    try:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write("### RASD scheduled failure\n```\n" + block + "\n```\n")
+    except OSError:
+        return
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -1458,6 +1540,7 @@ def main() -> None:
         print("RASD_SCHEDULED_HOLD_REASON="
               + safe_scheduled_hold_reason(error), flush=True)
         print("RASD_SCHEDULED_HOLD: inspect protected state; no blind resend")
+        write_failure_diagnostics(error)
         raise SystemExit(1) from None
 
 
