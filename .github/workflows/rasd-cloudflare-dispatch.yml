@@ -61,10 +61,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A failure names itself in the run summary: which phase failed, its
+          # exit code, the fixed RASD diagnosis lines and the last log lines.
+          run_phase() {
+            local stage="$1"; shift
+            local log="/tmp/rasd-${stage}.log" code=0
+            "$@" 2>&1 | tee "$log" || code=${PIPESTATUS[0]}
+            if [ "$code" -ne 0 ]; then
+              {
+                echo "### RASD failure: ${stage} (exit ${code})"
+                echo '```'
+                grep -E '^RASD_(SCHEDULED_HOLD_REASON|FAILURE_[A-Z]+)=' "$log" | head -20 || true
+                echo '--- last 15 log lines ---'
+                tail -n 15 "$log"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            return "$code"
+          }
           interval_exit=0
-          python scheduled_rasd.py --mode interval || interval_exit=$?
+          run_phase interval python scheduled_rasd.py --mode interval || interval_exit=$?
           rollup_exit=0
-          python scheduled_rasd.py --mode rollup_recovery || rollup_exit=$?
+          run_phase rollup_recovery python scheduled_rasd.py --mode rollup_recovery || rollup_exit=$?
           if [ "$interval_exit" -ne 0 ] || [ "$rollup_exit" -ne 0 ]; then
             echo 'RASD_CLOUDFLARE_INTERVAL_OR_ROLLUP_HOLD'
             exit 1
@@ -111,4 +129,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python scheduled_rasd.py --mode rollup
+          log=/tmp/rasd-rollup.log
+          code=0
+          python scheduled_rasd.py --mode rollup 2>&1 | tee "$log" || code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            {
+              echo "### RASD failure: rollup (exit ${code})"
+              echo '```'
+              grep -E '^RASD_(SCHEDULED_HOLD_REASON|FAILURE_[A-Z]+)=' "$log" | head -20 || true
+              echo '--- last 15 log lines ---'
+              tail -n 15 "$log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$code"
+          fi
