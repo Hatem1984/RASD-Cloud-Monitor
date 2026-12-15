@@ -73,8 +73,8 @@ class RollupPublisherIdentity(unittest.TestCase):
 class FailureDiagnostics(unittest.TestCase):
     def test_diagnostics_name_type_message_frames_and_phases(self):
         worker.PHASE_BREADCRUMBS.clear()
-        worker.phase("credentials_and_ledger_ready")
-        worker.phase("rollup_start")
+        worker.phase_marker("credentials_and_ledger_ready")
+        worker.phase_marker("rollup_start")
         try:
             raise RuntimeError("unapproved_news_publisher")
         except RuntimeError as error:
