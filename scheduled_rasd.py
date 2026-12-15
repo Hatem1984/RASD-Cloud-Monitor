@@ -962,9 +962,9 @@ def send_empty_interval_status(*, ledger: PrivateGitHubLedger,
 
 
 def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
-    phase("start:" + mode)
+    phase_marker("start:" + mode)
     require_github_scheduler()
-    phase("schedule_authorized")
+    phase_marker("schedule_authorized")
     now = datetime.now(timezone.utc) if clock is None else clock
     schedule_kind = os.environ.get("RASD_JOB_CRON", "")
     owner_control = os.environ.get("GITHUB_WORKFLOW_REF") == OWNER_CONTROL_WORKFLOW
@@ -1033,22 +1033,22 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 "smtp_accepted": False, "cas_mutated": False,
                 "private_ledger_read": False}
     sender, recipient, password, ledger = protected_credentials()
-    phase("credentials_and_ledger_ready")
+    phase_marker("credentials_and_ledger_ready")
     config = json.loads(Path("sources_newsroom_active.json").read_text(encoding="utf-8"))
     window, day, start = cairo_window(now)
     if recovery:
         day, _within_approved_recovery_age = automatic_daily_recovery_window(now)
     state, _ = ledger.read()
-    phase("ledger_state_loaded")
+    phase_marker("ledger_state_loaded")
     with tempfile.TemporaryDirectory(prefix="rasd-scheduled-") as folder:
         output = Path(folder)
         if mode in ("interval", "interval_owner_once"):
-            phase("discovery_start")
+            phase_marker("discovery_start")
             health = []
             available = discover_interval_news(
                 config, now, allow_degraded=True, source_records=health,
                 **({"age_hours":48} if mode == "interval_owner_once" else {}))
-            phase("discovery_done")
+            phase_marker("discovery_done")
             if mode == "interval_owner_once":
                 # Retrospective only: strictly Oct23 publisher timestamps.
                 available = [a for a in available
@@ -1088,7 +1088,7 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
             stories, backlog = select_delivery_batch(
                 stories, MAX_BATCH,
                 per_source_cap=config.get("max_batch_per_source", MAX_BATCH))
-            phase("selection_done")
+            phase_marker("selection_done")
             waiting = len(backlog)
             if waiting:
                 print("::warning::RASD_VERIFIED_STORIES_BACKLOG_PENDING="
@@ -1134,24 +1134,24 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                     window=window, start=start, now=now, output=output,
                     held_articles=len(stories), waiting_articles=waiting,
                     held_items=held_items)
-            phase("interval_word_ready")
+            phase_marker("interval_word_ready")
             # Only successfully captured/embedded originals enter private CAS.
             # Blocked items remain unsent, so later scheduled scans can retry.
             prepared_pair = prepare_report_pair(doc)
             reserve_stories(ledger, delivered, day)
             message_key = digest_key("interval:" + window + ":" + ",".join(x["id"] for x in delivered))
             subject = title + (" [تغطية جزئية/متأخرة]" if limited or waiting else "")
-            phase("interval_smtp_start")
+            phase_marker("interval_smtp_start")
             receipt = send_one_word(doc, sender=sender, recipient=recipient,
                                     password=password, subject=subject, key=message_key,
                                     prepared_pair=prepared_pair)
-            phase("interval_smtp_accepted")
+            phase_marker("interval_smtp_accepted")
             # SMTP accepts exactly one Word message containing N stories.
             # Persist all N receipts together in ONE private CAS commit, not
             # N separate writes that can leave a half-accepted daily rollup.
             ledger.mark_smtp_accepted_many(
                 [article["id"] for article in delivered], receipt)
-            phase("interval_ledger_committed")
+            phase_marker("interval_ledger_committed")
             return {"status": "smtp_accepted_unconfirmed_inbox",
                     "items": len(delivered), "source_limited": bool(limited or waiting),
                     "original_screenshots_held": held_count,
@@ -1188,9 +1188,9 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                         "manual_reconciliation_required": True,
                     }
                 raise RuntimeError("daily_rollup_ledger_status_invalid")
-            phase("rollup_start")
+            phase_marker("rollup_start")
             stories = news_for_rollup(state, day, config)
-            phase("rollup_items_validated")
+            phase_marker("rollup_items_validated")
             day_label, end_label = cairo_rollup_label(day)
             if not stories:
                 # No accepted verified newsroom items is itself a genuine
@@ -1359,9 +1359,9 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 mail_args["body_text"]=(mail_args.get("body_text") or
                     "التقرير الصحفي المجمع مرفق في ملف Word.\n")+(
                     "تعذر استكمال قسم الأخبار ذات الساعة غير المؤكدة؛ حُفظ التقرير الأساسي.\n")
-            phase("rollup_smtp_start")
+            phase_marker("rollup_smtp_start")
             receipt = send_one_word(doc, prepared_pair=prepared_pair, **mail_args)
-            phase("rollup_smtp_accepted")
+            phase_marker("rollup_smtp_accepted")
             if date_only_rows:
                 from daily_date_only_press import accept_daily
                 accept_daily(ledger,rollup_key,date_only_rows,receipt)
@@ -1470,7 +1470,7 @@ SUMMARY_MAX_LINES = 40
 _SECRET_ENV_NAME = re.compile(r"(PASSWORD|TOKEN|SECRET|CREDENTIAL|KEY)", re.I)
 
 
-def phase(name: str) -> None:
+def phase_marker(name: str) -> None:
     """Record one coarse phase marker so a later failure names its stage."""
     if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", name):
         return
