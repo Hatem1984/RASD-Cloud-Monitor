@@ -14,6 +14,7 @@ import re
 import smtplib
 import ssl
 import tempfile
+import time as _time
 import traceback
 from datetime import date, datetime, time, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -91,6 +92,9 @@ MAX_BATCH = 15  # Existing production limit, unchanged.
 INTEREST_TIER_DEFAULT = 99
 MAX_BATCH_PER_SOURCE = 5  # One digest must not be a single publisher's feed.
 MAX_ROLLUP = 60
+# A private-ledger write failure before SMTP must not cost an hourly report.
+LEDGER_RESERVE_ATTEMPTS = 3
+LEDGER_RESERVE_BACKOFF_SECONDS = 2.0
 # Prevent automatic mail of a previous day's report after the nightly
 # recovery horizon. Expired day remains unreserved for explicit reconciliation.
 DAILY_RECOVERY_MAX_AGE = timedelta(hours=4)
@@ -687,13 +691,9 @@ def prepare_first_verified_word(candidates: list[dict], config: dict, output: Pa
     raise RuntimeError("first_live_no_verified_original_publisher_story")
 
 
-def reserve_stories(ledger: PrivateGitHubLedger, stories: list[dict],
-                    report_day: str) -> None:
-    """One private compare-and-swap write BEFORE any SMTP attempt."""
-    state, sha = ledger.read()
+def _reserve_story_entries(state: dict, stories: list[dict],
+                           report_day: str) -> dict:
     for item in stories:
-        if item["id"] in state["entries"]:
-            raise RuntimeError("news_already_reserved_or_sent")
         state, action = reserve_entry(state, item["id"], now_iso())
         if action != "reserved":
             raise RuntimeError("news_reservation_failed")
@@ -706,7 +706,48 @@ def reserve_stories(ledger: PrivateGitHubLedger, stories: list[dict],
                      | {k: item[k] for k in ("feed_id", "publisher")
                         if item.get(k)},
         })
-    ledger.write(state, sha)  # Independent readback enforces durable reservation.
+    return state
+
+
+def reserve_stories(ledger: PrivateGitHubLedger, stories: list[dict],
+                    report_day: str) -> None:
+    """One private compare-and-swap write BEFORE any SMTP attempt.
+
+    A transient private-ledger API failure here has sent nothing, so the
+    reservation is retried a bounded number of times instead of losing the
+    whole hourly report. Each retry re-reads the ledger first and treats an
+    already-recorded reservation as durable, so a write that landed despite
+    the error is never duplicated and a fresh compare-and-swap SHA is used.
+    """
+    state, sha = ledger.read()
+    for item in stories:
+        if item["id"] in state["entries"]:
+            raise RuntimeError("news_already_reserved_or_sent")
+    state = _reserve_story_entries(state, stories, report_day)
+    error: RuntimeError | None = None
+    for attempt in range(1, LEDGER_RESERVE_ATTEMPTS + 1):
+        try:
+            # Independent readback inside write() enforces durability.
+            ledger.write(state, sha)
+            return
+        except RuntimeError as exc:
+            error = exc
+        if attempt == LEDGER_RESERVE_ATTEMPTS:
+            break
+        _time.sleep(LEDGER_RESERVE_BACKOFF_SECONDS)
+        state, sha = ledger.read()
+        missing = []
+        for item in stories:
+            entry = state["entries"].get(item["id"])
+            if entry is None:
+                missing.append(item)
+            elif (entry.get("kind") != "interval_item" or
+                  entry.get("status") not in ("reserved", "smtp_accepted")):
+                raise RuntimeError("news_already_reserved_or_sent")
+        if not missing:
+            return
+        state = _reserve_story_entries(state, missing, report_day)
+    raise error if error is not None else RuntimeError("news_reservation_failed")
 
 
 def send_one_word(word: Path, *, sender: str, recipient: str, password: str,
