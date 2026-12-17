@@ -694,6 +694,9 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     # Only Google's search feed reaches here: wait long enough
                     # for the burst throttle to clear, then re-request once.
                     record["google_news_rate_limit_retry_delayed"] = True
+                    print("::warning::RASD_GOOGLE_NEWS_RATE_LIMIT_RETRY"
+                          " feed=%s attempt=%d"
+                          % (feed["id"], attempt + 2), flush=True)
                     sleep(GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS)
                 else:
                     # Avoid an immediate repeat of the same transient connection.
