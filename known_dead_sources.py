@@ -15,11 +15,11 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 # The list must be re-confirmed by hand; never add a source without evidence.
-# almessa: Cloudflare error 522 from the origin and a "Just a moment" challenge
-# on the site root; the feed answered no request between 8 and 9 December 2026.
-KNOWN_DEAD_SOURCES: dict[str, date] = {
-    "almessa": date(2026, 12, 9),
-}
+# almessa was listed on 9 December 2026 (Cloudflare 522 and a "Just a moment"
+# challenge, no answer between 8 and 9 December). Withdrawn 17 December 2026:
+# its feed answers 200 with items published minutes earlier, so it is a live
+# source again and its failures must count as real coverage loss.
+KNOWN_DEAD_SOURCES: dict[str, date] = {}
 
 REVIEW_WINDOW = timedelta(days=7)
 
