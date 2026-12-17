@@ -17,16 +17,28 @@ def pinned_dead(feed_id, **_ignored):
     return feed_id in DEAD_FEEDS
 
 
+REVIEWED = date(2026, 12, 9)
+
+
 class ConfirmedDeadTests(unittest.TestCase):
+    """The mechanism is tested against a pinned entry, never live data."""
+
+    def setUp(self):
+        patcher = patch.dict(KNOWN_DEAD_SOURCES, {"almessa": REVIEWED})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_reviewed_source_is_dead_inside_its_window(self):
-        stamp = KNOWN_DEAD_SOURCES["almessa"]
-        self.assertTrue(confirmed_dead("almessa", today=stamp))
-        self.assertTrue(confirmed_dead("almessa", today=stamp + REVIEW_WINDOW))
+        self.assertTrue(confirmed_dead("almessa", today=REVIEWED))
+        self.assertTrue(confirmed_dead("almessa", today=REVIEWED + REVIEW_WINDOW))
 
     def test_review_expires_so_a_stale_list_cannot_hide_an_outage(self):
-        stamp = KNOWN_DEAD_SOURCES["almessa"]
-        self.assertFalse(confirmed_dead("almessa",
-                                        today=stamp + REVIEW_WINDOW + timedelta(days=1)))
+        self.assertFalse(confirmed_dead(
+            "almessa", today=REVIEWED + REVIEW_WINDOW + timedelta(days=1)))
+
+    def test_an_unreviewed_live_source_is_never_dead(self):
+        with patch.dict(KNOWN_DEAD_SOURCES, {}, clear=True):
+            self.assertFalse(confirmed_dead("almessa", today=REVIEWED))
 
     def test_unreviewed_or_unknown_ids_are_never_dead(self):
         self.assertFalse(confirmed_dead("shorouk", today=date(2026, 12, 9)))
