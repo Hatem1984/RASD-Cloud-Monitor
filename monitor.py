@@ -531,6 +531,13 @@ def apply_masry_supplement(config, sources, discovered, checked, fetch):
         hold("rss_supplement_coverage_hold")
 
 
+# Google's news search endpoint throttles a burst of queries with HTTP 429.
+# It is the only source family that recovers from a short pause, so one spaced
+# retry is allowed for it and for nothing else; every other 429 stays a hold.
+GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS = 8.0
+GOOGLE_NEWS_FEED_SPACING_SECONDS = 1.5
+
+
 def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15, require_complete_items: bool = False) -> dict:
     # The default preserves the original compact public monitoring response.
     # Reporting can explicitly request a larger validated pool before it sorts
@@ -544,7 +551,14 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
     sources = []
     discovered = []
     ids = set()
+    google_news_polled = False
     for feed in config["feeds"]:
+        if feed.get("google_news") is True:
+            # Space the search-feed queries out instead of firing four of them
+            # back to back from one runner address.
+            if google_news_polled:
+                sleep(GOOGLE_NEWS_FEED_SPACING_SECONDS)
+            google_news_polled = True
         record = {"feed_id": feed["id"], "status": "failed",
                   "verified_links": 0, "headline_matches": 0,
                   "description_matches": 0}
@@ -654,14 +668,18 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     else None
                 )
                 # One bounded retry only for transient upstream/network
-                # errors. HTTP 429 is an explicit publisher rate-limit: DO NOT
-                # retry and risk aggravating it. Respect 403, redirects, unsafe
-                # endpoint and invalid publisher data by holding the source.
+                # errors. HTTP 429 is an explicit publisher rate-limit and is
+                # respected everywhere except Google's own news search feed,
+                # which throttles a burst and clears after a pause. Respect
+                # 403, redirects, unsafe endpoint and invalid publisher data by
+                # holding the source.
                 transient = isinstance(exc, (ET.ParseError, TimeoutError, URLError, ConnectionError))
                 if isinstance(exc, URLError) and isinstance(exc.reason, ssl.SSLError):
                     transient = False
                 if isinstance(exc, HTTPError):
                     transient = exc.code in {500, 502, 503, 504}
+                    if exc.code == 429 and feed.get("google_news") is True:
+                        transient = True
                 if not transient or attempt == 1:
                     break
                 if isinstance(exc, ET.ParseError):
@@ -672,6 +690,11 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     # claim the source healthy until a second FULL parse.
                     record["rss_parse_retry_delayed"] = True
                     sleep(1.25)
+                elif isinstance(exc, HTTPError) and exc.code == 429:
+                    # Only Google's search feed reaches here: wait long enough
+                    # for the burst throttle to clear, then re-request once.
+                    record["google_news_rate_limit_retry_delayed"] = True
+                    sleep(GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS)
                 else:
                     # Avoid an immediate repeat of the same transient connection.
                     # Same endpoint, bounded once; no fallback transport or bypass.
