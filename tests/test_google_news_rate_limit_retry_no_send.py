@@ -5,7 +5,9 @@ and clears after a pause, which is why the four search feeds are spaced and a
 single 429 on them is retried once. Every other publisher 429 is still a hold,
 and a retry never bypasses a refusal. No network, no mail, no private state.
 """
+import io
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -61,7 +63,9 @@ class RateLimitRetry(unittest.TestCase):
     def run_inspect(self, feed, outcomes):
         fetch = ScriptedFetch(outcomes)
         with patch.object(monitor, "sleep") as sleeper:
-            result = monitor.inspect(config(feed), fetch=fetch)
+            with redirect_stdout(io.StringIO()) as out:
+                result = monitor.inspect(config(feed), fetch=fetch)
+        self.output = out.getvalue()
         return result, fetch, sleeper
 
     def test_google_news_429_is_retried_once(self):
@@ -73,6 +77,9 @@ class RateLimitRetry(unittest.TestCase):
         self.assertTrue(record.get("google_news_rate_limit_retry_delayed"))
         self.assertEqual(record["error_code"], "http_500")
         sleeper.assert_called_with(monitor.GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS)
+        # The retry names itself in the run log, with the feed id only.
+        self.assertIn("::warning::RASD_GOOGLE_NEWS_RATE_LIMIT_RETRY", self.output)
+        self.assertIn("feed=gnews_planning_minister", self.output)
 
     def test_a_publisher_429_is_still_never_retried(self):
         result, fetch, _ = self.run_inspect(
@@ -82,6 +89,7 @@ class RateLimitRetry(unittest.TestCase):
         self.assertEqual(record["status"], "failed")
         self.assertEqual(record["error_code"], "http_429")
         self.assertNotIn("google_news_rate_limit_retry_delayed", record)
+        self.assertNotIn("RASD_GOOGLE_NEWS_RATE_LIMIT_RETRY", self.output)
 
     def test_a_google_news_403_is_still_never_retried(self):
         result, fetch, _ = self.run_inspect(
