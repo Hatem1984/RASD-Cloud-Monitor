@@ -173,7 +173,11 @@ class ScheduledRASDSecurity(unittest.TestCase):
                             with patch.dict(os.environ, {field: invalid}):
                                 with self.assertRaises(RuntimeError):
                                     subject.require_github_scheduler()
-                    clock.now.return_value = now.replace(minute=25)
+                    # Inside the owner-approved tolerance a queued runner
+                    # still delivers the hour instead of losing it.
+                    clock.now.return_value = now.replace(minute=30)
+                    subject.require_github_scheduler()
+                    clock.now.return_value = now.replace(minute=40)
                     with self.assertRaisesRegex(RuntimeError,
                                                 "cloudflare_dispatch_slot_expired"):
                         subject.require_github_scheduler()
