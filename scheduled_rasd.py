@@ -46,6 +46,11 @@ CLOUDFLARE_WORKFLOW = (
     "rasd-cloudflare-dispatch.yml@refs/heads/main"
 )
 DAILY_CRON = "0 19,20 * * *"
+# A Cloudflare-dispatched slot must still be fresh when the job starts. A
+# queued GitHub runner can delay the step well past the slot; the owner
+# chose a report up to this late over a lost hour. Beyond it the run still
+# fails closed: never send a stale slot.
+CLOUDFLARE_SLOT_TOLERANCE = timedelta(minutes=35)
 OWNER_CONTROL_WORKFLOW = (
     "Hatem1984/RASD-Cloud-Monitor/.github/workflows/"
     "rasd-owner-control.yml@refs/heads/main"
@@ -279,7 +284,7 @@ def require_github_scheduler() -> None:
         if not valid:
             raise RuntimeError("cloudflare_dispatch_slot_invalid")
         delay = datetime.now(timezone.utc) - utc_slot
-        if not timedelta(seconds=-30) <= delay <= timedelta(minutes=20):
+        if not timedelta(seconds=-30) <= delay <= CLOUDFLARE_SLOT_TOLERANCE:
             raise RuntimeError("cloudflare_dispatch_slot_expired")
         return
     # Backup is strictly schedule-only: it must never turn a manual push or
