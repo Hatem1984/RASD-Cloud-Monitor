@@ -6,7 +6,9 @@ publisher headlines and links, not full scraped articles.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
+import io
 import ssl
 import socket
 import html
@@ -78,6 +80,7 @@ APPROVED_FEED_URLS = frozenset({
 SOURCE_FAILURE_CODES = frozenset({
     "feed_redirect_blocked", "feed_endpoint_not_reviewed",
     "feed_http_or_redirect_error", "rss_size_limit_exceeded",
+    "rss_gzip_decode_failed",
     "DTD_or_entity_forbidden", "not_rss",
     "rss_channel_unverifiable", "rss_original_item_identity_unverifiable",
     "rss_original_item_date_unverifiable", "rss_original_item_future_date",
@@ -454,6 +457,16 @@ def read_feed(url: str, size_limit: int) -> bytes:
         if response.status != 200 or response.geturl() != url:
             raise ValueError("feed_http_or_redirect_error")
         data = response.read(size_limit + 1)
+        # Some publishers send a gzip body without urllib decoding it (UN News
+        # does). Decode the container here so the XML parser sees the document.
+        # The limit applies to the decompressed bytes and caps the expansion,
+        # so a compressed bomb cannot grow past it.
+        if data[:2] == b"\x1f\x8b":
+            try:
+                with gzip.GzipFile(fileobj=io.BytesIO(data)) as archive:
+                    data = archive.read(size_limit + 1)
+            except (OSError, EOFError) as exc:
+                raise ValueError("rss_gzip_decode_failed") from exc
         if len(data) > size_limit:
             raise ValueError("rss_size_limit_exceeded")
         return data
@@ -703,6 +716,12 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     # Same endpoint, bounded once; no fallback transport or bypass.
                     record["network_retry_delayed"] = True
                     sleep(1.25)
+        if record["status"] != "ok":
+            # Bounded diagnostic only: feed id and reviewed code, never the
+            # publisher's response text, URL parameters or exception string.
+            print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s"
+                  % (record["feed_id"], record.get("error_code") or "other"),
+                  flush=True)
         sources.append(record)
     if require_complete_items:
         apply_masry_supplement(config, sources, discovered, checked, fetch)
