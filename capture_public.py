@@ -57,6 +57,22 @@ APPROVED_PUBLISHERS = {
     "almalnews.com": frozenset({"almalnews.com", "www.almalnews.com"}),
     "albawabhnews.com": frozenset({"albawabhnews.com", "www.albawabhnews.com"}),
     "mobtada.com": frozenset({"mobtada.com", "www.mobtada.com"}),
+    # Owner delegated the outlet decision on 2026-12-22 ("شوف أي مواقع وحطها"):
+    # Egyptian outlets that carry Ministry of Planning news and can be captured.
+    # Aggregators, foreign ministries' outlets and blocked hosts stay out.
+    "ahram.org.eg": frozenset({"gate.ahram.org.eg", "www.ahram.org.eg"}),
+    "maspero.eg": frozenset({"www.maspero.eg", "maspero.eg"}),
+    "rosaelyoussef.com": frozenset({"www.rosaelyoussef.com", "rosaelyoussef.com"}),
+    "cairo24.com": frozenset({"www.cairo24.com", "cairo24.com"}),
+    "sis.gov.eg": frozenset({"sis.gov.eg", "www.sis.gov.eg"}),
+    "parlmany.com": frozenset({"www.parlmany.com", "parlmany.com"}),
+    "mwq3masr.com": frozenset({"mwq3masr.com", "www.mwq3masr.com"}),
+    "elghad.news": frozenset({"elghad.news", "www.elghad.news"}),
+    "arabfinance.com": frozenset({"www.arabfinance.com", "arabfinance.com"}),
+    "alboslanews.com": frozenset({"alboslanews.com", "www.alboslanews.com",
+                                  "m.alboslanews.com"}),
+    "egyptbanks.info": frozenset({"egyptbanks.info", "www.egyptbanks.info"}),
+    "fintechgate.net": frozenset({"www.fintechgate.net", "fintechgate.net"}),
 }
 # An official Ministry programme may be named without the word "planning".
 # These exact topics preserve the narrow ministry brief and exclude generic economy news.
