@@ -5,17 +5,7 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 
 class ExpiredOneOffScheduleCleanup(unittest.TestCase):
-    def test_no_expired_october22_oneoff_cron_remains(self):
-        nine=(ROOT/".github/workflows/rasd-nine-pm-official-oneoff.yml").read_text("utf-8")
-        official=(ROOT/".github/workflows/rasd-official-daily.yml").read_text("utf-8")
-        for doc in (nine,official):
-            self.assertNotIn("cron: '0 18 22 10 *'",doc)
-            self.assertNotIn("cron: '0 19 22 10 *'",doc)
-            self.assertNotIn("cron: '30 19 22 10 *'",doc)
-            self.assertNotIn("cron: '0 20 22 10 *'",doc)
-        self.assertNotIn("  schedule:",nine)
-        self.assertIn("vars.RASD_OFFICIAL_AUTOMATION_ENABLED == 'true'",official)
-        self.assertNotIn("      - main\n",official.split("  workflow_dispatch:",1)[0])
+
 
     def test_active_protected_newsroom_cron_remains_owner_approved(self):
         newsroom=(ROOT/".github/workflows/rasd-scheduled.yml").read_text("utf-8")

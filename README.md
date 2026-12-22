@@ -10,8 +10,6 @@
 
 **Gate 35 (18 October 2026): Gmail Word attachment integrity hardened without sending mail.** The manual digest now revalidates the exact .docx attachment bytes against independently captured original-publisher JPEG SHA-256 hashes in article order **before** any private-ledger reservation or SMTP attempt. A manipulated/missing image fails closed. See [Gate 35 acceptance](GATE35_GMAIL_WORD_ATTACHMENT_INTEGRITY.md). Hosted offline tests only; protected real Gmail and scheduling remain OFF.
 
-**Gate 34 (18 October 2026): protected, manual READ-ONLY private evidence restore workflow is prepared.** The new isolated restore worker uses a separate owner-reviewed environment and scoped read-only R2 credentials, revalidating an existing Word and all original publisher screenshots without uploads, mail or scheduling. **It has passed Fake-S3 tests only; no real R2 bucket, credentials or storage authorization has been provisioned.** See [Gate 34 instructions](GATE34_PROTECTED_READONLY_RESTORE.md).
-
 **Gate 33 (18 October 2026): safe private evidence restore verification, offline only.** A read-only recovery verifier checks a content-addressed private manifest, full Word/JPEG GET bytes and hashes, article order and restored DOCX screenshot relationships. It refuses corrupted, missing or foreign objects. The Fake-S3 restore drill is **not** a real R2 deployment or live recovery. See [Gate 33](GATE33_PRIVATE_RESTORE_DRILL.md).
 
 **Gate 32 (18 October 2026): independent private Word archive evidence revalidation.** The archive now rejects swapped article screenshots and duplicate DOCX media before the first S3-compatible PUT. Offline fake-S3 only; real private storage is still unprovisioned. See [Gate 32](GATE32_PRIVATE_ARCHIVE_WORD_REVALIDATION.md).
@@ -50,20 +48,23 @@ RASD tracks **public Ministry of Planning-related headlines** from reviewed Egyp
 | Automatic scheduling | **OFF** | No daily cron, automatic mail, or paid service authorized. |
 | Android/Windows clients | Not deployed | Cloud API and distributable applications remain future scope. |
 
-## Current workflows — separate preview, proof and transport
+## Current workflows
 
 - [Main/QA read-only CI](.github/workflows/gate11-ci.yml): offline tests, real publisher feed checks and **Word-only preview**. Push on `main` and `gate*` branches; **not** a daily report scheduler.
-- [Word-only RSS preview](.github/workflows/report-manual.yml): manual `.docx` with **مسودة**; no required screenshot evidence, no private credentials, no mail.
-- [Strict multi-source Word proof](.github/workflows/proof-report-manual.yml): manual original-publisher screenshot attempts; if coverage/images incomplete, `HOLD` and redacted manifest only.
-- [Opt-in Shorouk strict proof](.github/workflows/gate26-strict-word-optin.yml): source-limited review, encrypted owner artifact; **not** production multi-publisher release.
-- [Owner-encrypted sample QA](.github/workflows/gate25-owner-encrypted.yml) and [private proof manual QA](.github/workflows/private-proof-manual.yml): separate opt-in paths; no secret/real Gmail enablement.
-- [Protected Gate11 bridge](.github/workflows/gate11-manual.yml) and [manual daily Word Gmail transport](.github/workflows/digest-mail-manual.yml): manual only, require owner-controlled GitHub environment, account credentials and separately authorized test; **not yet live-accepted**.
+- [Cloudflare cron relay](.github/workflows/rasd-cloudflare-dispatch.yml): the only production entry point; dispatched hourly and at 22:00 Cairo by the Cloudflare Worker `rasd-external-clock`.
+- [Newsroom monitoring](.github/workflows/rasd-scheduled.yml): protected whole-daily and read-only probes on exact owner commit signals.
+- [Relay watchdog](.github/workflows/rasd-relay-watchdog.yml): read-only hourly-relay health check every three hours.
+- [Source health](.github/workflows/rasd-original-sources-health-daily.yml): daily first-party source observation, no send.
+- [Offline CI](.github/workflows/rasd-scheduled-offline-ci.yml) and [social mail offline CI](.github/workflows/rasd-social-mail-offline-ci.yml): offline security tests on pull requests to `main`.
+- [Cloudflare worker CI](.github/workflows/rasd-cloudflare-ci.yml): offline Node checks whenever `cloudflare-rasd-clock/**` changes.
+
+Manual owner levers: [owner control](.github/workflows/rasd-owner-control.yml) for a current interval or daily rollup recovery, and [backup scheduler](.github/workflows/rasd-schedule-backup.yml).
 
 ## Download a Word preview (NOT a final report)
 
-1. Open [RASD Word-only preview workflow](https://github.com/Hatem1984/RASD-Cloud-Monitor/actions/workflows/report-manual.yml) and select **Run workflow** on `main`.
-2. After a successful run, download the `rasd-daily-word-preview` artifact. Its ZIP includes only the `RASD-Preview-*.docx` preview, not verified article screenshots.
-3. Development branch/main CI publishes a separate `rasd-word-preview-ci` artifact (also Word-only, one-day retention). A successful CI preview is **not** a final report or evidence of daily scheduled delivery.
+1. Open [RASD Gate 11 CI](https://github.com/Hatem1984/RASD-Cloud-Monitor/actions/workflows/gate11-ci.yml); every push to `main` runs the offline suite and the read-only publisher feed check.
+2. Download the `rasd-word-preview-ci` artifact from that run. It is Word-only, one-day retention, and is **not** a final report or evidence of daily scheduled delivery.
+3. The production Word report is produced only by the Cloudflare cron relay run, and only when verified articles pass.
 
 A preview containing zero matching articles means none met the checked publisher feeds, filters and time window. It does **not** establish that no relevant news exists elsewhere. A strict final Word may be issued only after every included publisher-page screenshot has been captured, verified and linked to the correct article; otherwise it stays `HOLD`.
 

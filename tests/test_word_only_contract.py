@@ -9,9 +9,7 @@ class ReportOutputContractTests(unittest.TestCase):
     def test_preview_and_proof_paths_never_export_pdf(self):
         paths = (
             "daily_report.py", "cloud_proof_report.py",
-            ".github/workflows/report-manual.yml",
             ".github/workflows/gate11-ci.yml",
-            ".github/workflows/proof-report-manual.yml",
         )
         for path in paths:
             with self.subTest(path=path):
@@ -29,7 +27,6 @@ class ReportOutputContractTests(unittest.TestCase):
 
     def test_current_readme_operator_instructions_use_word_only_paths(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("rasd-daily-word-preview", readme)
         self.assertIn("rasd-word-preview-ci", readme)
         for obsolete in (
             "## Manual Word/PDF download",

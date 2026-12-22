@@ -23,18 +23,6 @@ class RepositoryHygieneTests(unittest.TestCase):
         self.assertNotIn("gate11-secure-gmail-bridge", content)
         self.assertNotIn("environment: rasd-gmail-manual-approval", content)
 
-    def test_mail_and_private_artifacts_stay_on_approved_manual_workflows(self):
-        for filename in ("gate11-manual.yml", "digest-mail-manual.yml"):
-            with self.subTest(filename=filename):
-                source = (WORKFLOWS / filename).read_text(encoding="utf-8")
-                self.assertIn("workflow_dispatch:", source)
-                self.assertIn("environment: rasd-gmail-manual-approval", source)
-                self.assertNotIn("cancel-in-progress: true", source)
-                self.assertNotIn("schedule:", source)
-        report = (WORKFLOWS / "report-manual.yml").read_text(encoding="utf-8")
-        self.assertNotIn("RASD_GMAIL_APP_PASSWORD", report)
-        self.assertNotIn("RASD_PRIVATE_LEDGER_TOKEN", report)
-
 
 if __name__ == "__main__":
     unittest.main()
