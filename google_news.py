@@ -55,6 +55,25 @@ def _fetch(url: str, *, data: bytes | None = None, timeout: int = 25) -> bytes:
 # failure here used to drop an article from an already-approved publisher, so
 # retry a few times with a widening gap before giving up. HTTP 403/404 and
 # unsafe targets are still never retried.
+# A social platform is not a newsroom. Google News occasionally resolves an
+# item to a Facebook page; that is a data-quality defect, not an outlet
+# waiting for approval, so it is refused with its own reason code instead of
+# being filed in the publisher-approval queue.
+SOCIAL_PLATFORM_HOSTS = frozenset({
+    "facebook.com", "instagram.com", "x.com", "twitter.com",
+    "tiktok.com", "linkedin.com", "pinterest.com", "reddit.com",
+})
+
+
+def is_social_platform_host(host: str) -> bool:
+    """True when a resolved publisher host belongs to a social platform."""
+    if not isinstance(host, str) or not host:
+        return False
+    host = host.strip().lower().rstrip(".")
+    return any(host == platform or host.endswith("." + platform)
+               for platform in SOCIAL_PLATFORM_HOSTS)
+
+
 GOOGLE_NEWS_REDIRECT_ATTEMPTS = 4
 GOOGLE_NEWS_REDIRECT_BACKOFF_SECONDS = (2.0, 4.0, 8.0)
 
@@ -185,6 +204,11 @@ def parse_search_feed(data: bytes, feed: dict, keywords: list[str], now: datetim
         if resolved_host != host and not resolved_host.endswith("." + host):
             held.append({"headline": title, "reason": "google_news_publisher_host_mismatch",
                              "publisher_host": resolved_host})
+            continue
+        if is_social_platform_host(resolved_host):
+            held.append({"headline": title,
+                         "reason": "google_news_social_platform_refused",
+                         "publisher_host": resolved_host})
             continue
         from capture_public import approved_publisher_for_host
         if approved_publisher_for_host(resolved_host) is None:
