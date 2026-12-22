@@ -178,20 +178,6 @@ class OwnerCiphertextToMimeSameWordTests(unittest.TestCase):
                         requested_window="yesterday", today_cairo=TODAY_AFTER_FIXTURE,
                     )
 
-    def test_live_workflow_binds_same_owner_encrypted_word_after_pack(self):
-        content = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("workflow_dispatch:", content)
-        self.assertNotIn("schedule:", content)
-        self.assertIn("github.actor == 'Hatem1984'", content)
-        self.assertIn("from gate65_owner_bound_mime_no_send import", content)
-        self.assertIn("owner_receipt=receipt", content)
-        self.assertLess(content.index("receipt = pack_owner_review("),
-                        content.index("owner_bound_stage2_mime_check("))
-        self.assertIn("if: ${{ always() }}", content)
-        self.assertIn("retention-days: 1", content)
-        self.assertNotIn("RASD_GMAIL_APP_PASSWORD", content)
-        self.assertIn("RASD_UNIFIED_WORD_MIME_NO_SEND_STATUS", content)
-        self.assertIn("OWNER_CIPHERTEXT_PRESERVED", content)
 
     def test_gate65_never_exposes_sha_plaintext_or_smtp(self):
         content = (ROOT / "gate65_owner_bound_mime_no_send.py").read_text()

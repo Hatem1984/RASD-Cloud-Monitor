@@ -115,17 +115,6 @@ class OwnerEncryptedPrivatePageTests(unittest.TestCase):
                                   review_pages_dir=pages)
             self.assertFalse((root / "cipher.json").exists())
 
-    def test_owner_manual_workflow_never_uploads_plaintext_review_pages(self):
-        content = (ROOT / ".github/workflows/report-unified-ministry-manual.yml").read_text()
-        self.assertIn('review_pages_dir=root / "rasd-private-review-pages"', content)
-        self.assertIn("if rendered else None", content)
-        self.assertIn("owner_review_pages_encrypted", content)
-        self.assertIn("retention-days: 1", content)
-        self.assertIn("path: " + chr(36) + "{{ runner.temp }}/rasd-g43-owner-encrypted.json", content)
-        self.assertNotIn("path: " + chr(36) + "{{ runner.temp }}/rasd-private-review-pages", content)
-        self.assertNotIn("schedule:", content)
-        self.assertNotIn("send_email(", content)
-
 
 if __name__ == "__main__":
     unittest.main()

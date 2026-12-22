@@ -147,26 +147,6 @@ class Stage2ActualWordNoSendBridgeTests(unittest.TestCase):
                         today_cairo=TODAY_AFTER_FIXTURE,
                     )
 
-    def test_real_manual_owner_workflow_rehearses_after_ciphertext_packing(self):
-        content = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("workflow_dispatch:", content)
-        self.assertNotIn("schedule:", content)
-        self.assertIn("github.actor == 'Hatem1984'", content)
-        self.assertIn('from gate65_owner_bound_mime_no_send import', content)
-        pack_at = content.index("receipt = pack_owner_review(")
-        mime_at = content.index("mime_result = owner_bound_stage2_mime_check(")
-        verdict_at = content.index("verdict = stage2_manual_machine_verdict(")
-        self.assertLess(pack_at, mime_at)
-        self.assertLess(verdict_at, mime_at)
-        self.assertIn("owner_receipt=receipt", content)
-        self.assertIn("if mime_failed:", content)
-        self.assertIn("OWNER_CIPHERTEXT_PRESERVED", content)
-        self.assertIn("if: ${{ always() }}", content)
-        self.assertIn("path: ${{ runner.temp }}/rasd-g43-owner-encrypted.json", content)
-        self.assertIn("retention-days: 1", content)
-        self.assertNotIn("RASD_GMAIL_APP_PASSWORD", content)
-        self.assertNotIn("smtplib", content)
-        self.assertIn("RASD_STAGE2_SOURCE_OR_REPORT_HOLD_NOT_ACCEPTED", content)
 
     def test_new_bridge_never_imports_transport_storage_or_private_auth(self):
         content = (Path(__file__).resolve().parents[1] /

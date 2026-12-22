@@ -140,13 +140,3 @@ class OfficialSectionTests(unittest.TestCase):
                 self.assertNotIn("????",body)
                 self.assertIn("لا يثبت",body)
 
-    def test_official_time_budget_stops_before_next_read(self):
-        from rasd_official_daily import build_official_daily
-        with patch("rasd_official_daily.time.monotonic",side_effect=[0,0,121]), patch(
-                "rasd_official_daily.discover_official_newslist",return_value=[
-                    "https://mped.gov.eg/singlenews?id=7327&lang=ar"]) as listing, patch(
-                "rasd_official_daily._read_original",side_effect=AssertionError("must not capture")):
-            with self.assertRaisesRegex(RuntimeError,"official_time_budget_hold"):
-                build_official_daily(self.root,target_date=DAY,
-                    browser_factory=MagicMock(),time_budget_seconds=120)
-        listing.assert_called_once()

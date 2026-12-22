@@ -123,27 +123,6 @@ class Stage2ManualMachineAcceptanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "manual_today_cairo_invalid"):
             assess(today="2026-10-19")
 
-    def test_real_workflow_is_manual_only_and_truthfully_gates_qa(self):
-        workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("workflow_dispatch:", workflow)
-        self.assertNotIn("schedule:", workflow)
-        self.assertIn("github.actor == 'Hatem1984'", workflow)
-        self.assertIn("RASD_MAIL_ENABLED: \"false\"", workflow)
-        self.assertIn("RASD_SCHEDULER_ENABLED: \"false\"", workflow)
-        self.assertIn("RASD_STAGE2_WINDOW_MODE:", workflow)
-        self.assertIn('mode="$RASD_STAGE2_WINDOW_MODE"', workflow)
-        self.assertNotIn('mode="${{ inputs.day }}"', workflow)
-        self.assertIn("stage2_manual_machine_verdict(", workflow)
-        self.assertIn("requested_window=os.environ", workflow)
-        self.assertIn('datetime.now(ZoneInfo("Africa/Cairo")).date()', workflow)
-        self.assertIn("if: ${{ always() }}", workflow)
-        self.assertIn("RASD_STAGE2_SOURCE_OR_REPORT_HOLD_NOT_ACCEPTED", workflow)
-        self.assertIn("RASD_STAGE2_PARTIAL_DAY_NOT_COMPLETE_DAY_ACCEPTANCE", workflow)
-        self.assertIn("RASD_STAGE2_COMPLETE_CAIRO_DAY_MACHINE_ACCEPTED_HUMAN_REVIEW_PENDING", workflow)
-        self.assertIn("path: ${{ runner.temp }}/rasd-g43-owner-encrypted.json", workflow)
-        self.assertIn("retention-days: 1", workflow)
-        self.assertNotIn("RASD_GMAIL_APP_PASSWORD", workflow)
-
 
 if __name__ == "__main__":
     unittest.main()

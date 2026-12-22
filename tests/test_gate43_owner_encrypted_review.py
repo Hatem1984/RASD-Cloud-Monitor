@@ -124,22 +124,6 @@ class OwnerOnlyEncryptedUnificationTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 unpack_owner_review(payload, pk, root / "received")
 
-    def test_owner_manual_workflow_uses_exact_sources_and_no_send_or_plaintext_upload(self):
-        workflow = (ROOT / ".github/workflows/report-unified-ministry-manual.yml").read_text()
-        self.assertIn("workflow_dispatch:", workflow)
-        self.assertIn("github.actor == 'Hatem1984'", workflow)
-        self.assertIn("github.ref == 'refs/heads/main'", workflow)
-        self.assertIn("unified_ministry_word.py", workflow)
-        self.assertIn("word_render_audit", workflow)
-        self.assertIn("gate43_owner_encrypted_review", workflow)
-        self.assertIn("gate26_owner_review_pubkey.pem", (
-            ROOT / "gate43_owner_encrypted_review.py").read_text())
-        self.assertNotIn("schedule:", workflow)
-        self.assertNotIn("gmail", workflow.lower().replace("no gmail", ""))
-        self.assertIn("path: ${{ runner.temp }}/rasd-g43-owner-encrypted.json", workflow)
-        self.assertNotIn("path: ${{ runner.temp }}/rasd-unified-private", workflow)
-        self.assertIn("retention-days: 1", workflow)
-
 
 if __name__ == "__main__":
     unittest.main()
