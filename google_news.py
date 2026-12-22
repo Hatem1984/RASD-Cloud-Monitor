@@ -51,6 +51,14 @@ def _fetch(url: str, *, data: bytes | None = None, timeout: int = 25) -> bytes:
         return body
 
 
+# Google News throttles its redirect page under burst load. A transient
+# failure here used to drop an article from an already-approved publisher, so
+# retry a few times with a widening gap before giving up. HTTP 403/404 and
+# unsafe targets are still never retried.
+GOOGLE_NEWS_REDIRECT_ATTEMPTS = 4
+GOOGLE_NEWS_REDIRECT_BACKOFF_SECONDS = (2.0, 4.0, 8.0)
+
+
 def article_id(google_url: str) -> str | None:
     """The opaque article id inside a news.google.com/rss/articles/ link."""
     if not isinstance(google_url, str):
@@ -71,18 +79,20 @@ def resolve_publisher_url(google_url: str, *, fetch=None) -> tuple[str | None, s
         return None, "google_news_article_id_missing"
     page = None
     last_error = ""
-    for attempt in range(3):
+    attempts = 0
+    for attempt in range(GOOGLE_NEWS_REDIRECT_ATTEMPTS):
+        attempts = attempt + 1
         try:
             page = fetch(google_url).decode("utf-8", "replace")
             break
         except (urllib.error.URLError, OSError, ValueError) as exc:
             page = None
             last_error = type(exc).__name__
-            if attempt < 2:
-                time.sleep(1.0 + attempt)
+            if attempt < GOOGLE_NEWS_REDIRECT_ATTEMPTS - 1:
+                time.sleep(GOOGLE_NEWS_REDIRECT_BACKOFF_SECONDS[attempt])
     if page is None:
-        print("::warning::RASD_GOOGLE_NEWS_FETCH_ERROR error=%s"
-              % (last_error or "unknown"), flush=True)
+        print("::warning::RASD_GOOGLE_NEWS_FETCH_ERROR error=%s attempts=%d"
+              % (last_error or "unknown", attempts), flush=True)
         return None, "google_news_article_page_unavailable"
     signature = _SIGNATURE.search(page)
     timestamp = _TIMESTAMP.search(page)
