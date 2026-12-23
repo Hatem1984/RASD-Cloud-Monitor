@@ -51,7 +51,7 @@ jobs:
         with:
           name: rasd-original-sources-redacted-health
           path: source-health-redacted.json
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: error
       - name: Discover registered press coverage gaps (index hints only, NO SEND)
         run: python -B press_search_hints.py

@@ -14,7 +14,7 @@ class PublicHealthWorkflowContract(unittest.TestCase):
         self.assertIn("gate69_source_health_readonly.py", y)
         self.assertIn("28 8 * * *", y)
         self.assertIn("contents: read", y)
-        self.assertIn("retention-days: 14", y)
+        self.assertIn("retention-days: 3", y)
         self.assertIn("branches: [main]", y)
         self.assertIn("\'.github/workflows/rasd-original-sources-health-daily.yml\'", y)
         self.assertIn("rasd-original-sources-redacted-health", y)
