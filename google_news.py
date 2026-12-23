@@ -75,6 +75,11 @@ def is_social_platform_host(host: str) -> bool:
 
 
 GOOGLE_NEWS_REDIRECT_ATTEMPTS = 4
+# A 429 or 503 from the redirect page is Google's burst throttle, and each
+# attempt inside the window re-arms it. The 21:00Z run on 23 Dec showed a
+# redirect answered 429 on all four attempts over 14s, so a throttled item
+# gets a longer, still bounded, pause than a plain network error.
+GOOGLE_NEWS_REDIRECT_THROTTLE_BACKOFF_SECONDS = (8.0, 16.0, 24.0)
 # Google throttles a burst of article-redirect requests from one runner
 # address. The search feeds are already spaced, but the redirects that follow
 # a feed's matches were fired back to back, which is why one item failed with
@@ -120,7 +125,12 @@ def resolve_publisher_url(google_url: str, *, fetch=None) -> tuple[str | None, s
             else:
                 last_error = type(exc).__name__
             if attempt < GOOGLE_NEWS_REDIRECT_ATTEMPTS - 1:
-                time.sleep(GOOGLE_NEWS_REDIRECT_BACKOFF_SECONDS[attempt])
+                throttled = (isinstance(exc, urllib.error.HTTPError)
+                             and exc.code in (429, 503))
+                backoff = (GOOGLE_NEWS_REDIRECT_THROTTLE_BACKOFF_SECONDS
+                           if throttled
+                           else GOOGLE_NEWS_REDIRECT_BACKOFF_SECONDS)
+                time.sleep(backoff[attempt])
     if page is None:
         print("::warning::RASD_GOOGLE_NEWS_FETCH_ERROR error=%s attempts=%d"
               % (last_error or "unknown", attempts), flush=True)
