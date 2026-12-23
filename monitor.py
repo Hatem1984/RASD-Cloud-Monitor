@@ -713,9 +713,11 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     # Its 503 is the same burst throttle as its 429, so it gets
                     # the same pause instead of the short transient retry.
                     record["google_news_rate_limit_retry_delayed"] = True
+                    # The status code separates Google's 429 from its 503
+                    # without ever printing a URL, header or response body.
                     print("::warning::RASD_GOOGLE_NEWS_RATE_LIMIT_RETRY"
-                          " feed=%s attempt=%d"
-                          % (feed["id"], attempt + 2), flush=True)
+                          " feed=%s status=%d attempt=%d"
+                          % (feed["id"], exc.code, attempt + 2), flush=True)
                     sleep(GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS)
                 else:
                     # Avoid an immediate repeat of the same transient connection.
