@@ -75,6 +75,12 @@ def is_social_platform_host(host: str) -> bool:
 
 
 GOOGLE_NEWS_REDIRECT_ATTEMPTS = 4
+# Google throttles a burst of article-redirect requests from one runner
+# address. The search feeds are already spaced, but the redirects that follow
+# a feed's matches were fired back to back, which is why one item failed with
+# google_news_article_page_unavailable while the same publisher resolved in a
+# quieter hour. Space them the same way as the feeds.
+GOOGLE_NEWS_RESOLVE_SPACING_SECONDS = 1.5
 GOOGLE_NEWS_REDIRECT_BACKOFF_SECONDS = (2.0, 4.0, 8.0)
 
 
@@ -152,6 +158,7 @@ def parse_search_feed(data: bytes, feed: dict, keywords: list[str], now: datetim
     root = ET.fromstring(data)
     items = root.findall("./channel/item")
     matched, held, eligible = [], [], 0
+    resolved = 0
     for item in items:
         title = _native_text(item.findtext("title") or "")[:300]
         link = (item.findtext("link") or "").strip()
@@ -195,6 +202,12 @@ def parse_search_feed(data: bytes, feed: dict, keywords: list[str], now: datetim
             held.append({"headline": title, "reason": "google_news_source_host_missing",
                          "publisher_host": source_host})
             continue
+        # Space the real redirect requests; an injected resolver in a test
+        # never sleeps.
+        if resolve is None:
+            if resolved:
+                time.sleep(GOOGLE_NEWS_RESOLVE_SPACING_SECONDS)
+            resolved += 1
         url, reason = (resolve or resolve_publisher_url)(link)
         if url is None:
             held.append({"headline": title, "reason": reason,
