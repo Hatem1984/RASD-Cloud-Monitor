@@ -80,8 +80,10 @@ class ThrottleRetry(unittest.TestCase):
         self.assertTrue(record.get("google_news_rate_limit_retry_delayed"))
         sleeper.assert_called_once_with(
             monitor.GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS)
-        self.assertIn("RASD_GOOGLE_NEWS_RATE_LIMIT_RETRY feed=%s attempt=2"
-                      % GOOGLE["id"], self.output)
+        # The run log names the throttle code, so a 503 is provable later.
+        self.assertIn(
+            "RASD_GOOGLE_NEWS_RATE_LIMIT_RETRY feed=%s status=503 attempt=2"
+            % GOOGLE["id"], self.output)
         self.assertNotIn("RASD_SOURCE_FAILED feed=%s" % GOOGLE["id"],
                          self.output)
 
