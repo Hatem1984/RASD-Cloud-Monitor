@@ -52,8 +52,12 @@ APPROVED_PUBLISHERS = {
     # Egyptian outlets. twaslnews, egyptbanks, bankygate, yalla.business and
     # fintechgate stay unapproved until the owner reviews them.
     "mubasher.info": frozenset({"mubasher.info", "www.mubasher.info"}),
+    # Al-Masaa is Akhbar El Yom's evening paper and publishes on its own
+    # subdomain. The owner approved it on 2026-12-23 as the same publisher, so
+    # its items stop being held as an unapproved host.
     "akhbarelyom.com": frozenset({"akhbarelyom.com", "www.akhbarelyom.com",
-                                  "m.akhbarelyom.com"}),
+                                  "m.akhbarelyom.com",
+                                  "almsaey.akhbarelyom.com"}),
     "almalnews.com": frozenset({"almalnews.com", "www.almalnews.com"}),
     "albawabhnews.com": frozenset({"albawabhnews.com", "www.albawabhnews.com"}),
     "mobtada.com": frozenset({"mobtada.com", "www.mobtada.com"}),
