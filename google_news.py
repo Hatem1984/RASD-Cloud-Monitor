@@ -112,7 +112,13 @@ def resolve_publisher_url(google_url: str, *, fetch=None) -> tuple[str | None, s
             break
         except (urllib.error.URLError, OSError, ValueError) as exc:
             page = None
-            last_error = type(exc).__name__
+            # The HTTP status is the only way to tell Google's throttle
+            # (429/503) from an item whose article page is really gone
+            # (404/410) or a refusal (403). Only the number is printed.
+            if isinstance(exc, urllib.error.HTTPError):
+                last_error = "http_%d" % exc.code
+            else:
+                last_error = type(exc).__name__
             if attempt < GOOGLE_NEWS_REDIRECT_ATTEMPTS - 1:
                 time.sleep(GOOGLE_NEWS_REDIRECT_BACKOFF_SECONDS[attempt])
     if page is None:
