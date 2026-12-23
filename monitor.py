@@ -544,9 +544,11 @@ def apply_masry_supplement(config, sources, discovered, checked, fetch):
         hold("rss_supplement_coverage_hold")
 
 
-# Google's news search endpoint throttles a burst of queries with HTTP 429.
-# It is the only source family that recovers from a short pause, so one spaced
-# retry is allowed for it and for nothing else; every other 429 stays a hold.
+# Google's news search endpoint throttles a burst of queries with HTTP 429,
+# and answers HTTP 503 for the same burst throttle once it has already started
+# refusing. It is the only source family that recovers from a short pause, so
+# one spaced retry is allowed for it and for nothing else; every other 429
+# stays a hold, and every other publisher keeps the short transient retry.
 GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS = 8.0
 GOOGLE_NEWS_FEED_SPACING_SECONDS = 1.5
 
@@ -703,9 +705,13 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     # claim the source healthy until a second FULL parse.
                     record["rss_parse_retry_delayed"] = True
                     sleep(1.25)
-                elif isinstance(exc, HTTPError) and exc.code == 429:
+                elif isinstance(exc, HTTPError) and (
+                        exc.code == 429
+                        or (exc.code == 503 and feed.get("google_news") is True)):
                     # Only Google's search feed reaches here: wait long enough
                     # for the burst throttle to clear, then re-request once.
+                    # Its 503 is the same burst throttle as its 429, so it gets
+                    # the same pause instead of the short transient retry.
                     record["google_news_rate_limit_retry_delayed"] = True
                     print("::warning::RASD_GOOGLE_NEWS_RATE_LIMIT_RETRY"
                           " feed=%s attempt=%d"
