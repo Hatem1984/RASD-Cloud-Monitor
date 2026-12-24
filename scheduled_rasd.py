@@ -94,6 +94,7 @@ def require_owner_control(now=None) -> str:
 
 MAX_WORD_BYTES = 8_000_000
 MAX_BATCH = 15  # Existing production limit, unchanged.
+RESERVED_OLDEST_SLOTS = 3  # Backlog slots that go to the oldest waiting items.
 INTEREST_TIER_DEFAULT = 99
 MAX_BATCH_PER_SOURCE = 5  # One digest must not be a single publisher's feed.
 MAX_ROLLUP = 60
@@ -139,31 +140,61 @@ def order_stories_for_delivery(stories: list, config: dict) -> list:
 
 
 def select_delivery_batch(stories: list, limit: int,
-                          per_source_cap: int = MAX_BATCH_PER_SOURCE):
-    """Take up to `limit` stories without letting one publisher fill the digest.
+                          per_source_cap: int = MAX_BATCH_PER_SOURCE,
+                          reserved_oldest: int = 0):
+    """Take up to `limit` stories, newest first, plus reserved slots for the oldest.
 
-    Stories arrive already ordered. A publisher may take at most
-    `per_source_cap` of the batch; the remaining slots are filled from the
-    skipped stories in order, so a thin day still delivers a full batch.
-    Returns (batch, remaining).
+    `stories` arrives newest-first (order_stories_for_delivery). Freshness leads
+    the digest, but a run whose arrivals exceed `limit` would otherwise never
+    serve the tail of the queue: the oldest waiting item loses every hour and
+    ages out undelivered. `reserved_oldest` slots are taken from the OLDEST end
+    of the queue first, so the backlog drains while fresh news still leads.
+    Reservation never displaces a story that would have fitted: the number
+    actually reserved is capped at len(stories) - limit.
+
+    A publisher may take at most `per_source_cap` of the batch, reserved slots
+    included. Returns (batch, remaining, reserved_ids).
     """
     if type(limit) is not int or limit <= 0:
         raise ValueError("invalid_delivery_batch_limit")
     if type(per_source_cap) is not int or per_source_cap <= 0:
         raise ValueError("invalid_per_source_cap")
-    picked, rest, seen = [], [], {}
+    if type(reserved_oldest) is not int or reserved_oldest < 0:
+        raise ValueError("invalid_reserved_oldest_slots")
+    reserve = min(reserved_oldest, max(0, len(stories) - limit))
+    picked, seen, taken, reserved_ids = [], {}, set(), []
+    def take(story) -> bool:
+        if len(picked) >= limit or id(story) in taken:
+            return False
+        source = story.get("source")
+        if seen.get(source, 0) >= per_source_cap:
+            return False
+        picked.append(story)
+        taken.add(id(story))
+        seen[source] = seen.get(source, 0) + 1
+        return True
+    for story in reversed(stories):
+        if len(reserved_ids) >= reserve:
+            break
+        if take(story):
+            reserved_ids.append(story["id"])
     for story in stories:
-        used = seen.get(story.get("source"), 0)
-        if len(picked) < limit and used < per_source_cap:
-            picked.append(story)
-            seen[story.get("source")] = used + 1
-        else:
-            rest.append(story)
+        if len(picked) >= limit:
+            break
+        take(story)
+    rest = [story for story in stories if id(story) not in taken]
     if len(picked) < limit:
+        # A thin day still delivers a full batch: the publisher cap shapes the
+        # batch but must not leave empty slots when nothing else is waiting.
         need = limit - len(picked)
-        picked.extend(rest[:need])
+        for story in rest[:need]:
+            picked.append(story)
+            taken.add(id(story))
         rest = rest[need:]
-    return picked, rest
+    # The batch keeps the caller's newest-first order even when a reserved
+    # slot came from the oldest end, so the report still leads with today's news.
+    batch = [story for story in stories if id(story) in taken]
+    return batch, rest, reserved_ids
 
 
 def automatic_daily_recovery_window(now: datetime) -> tuple[str, bool]:
@@ -1228,10 +1259,19 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
             # more than one Word's worth of newly published stories accumulate.
             # Oldest accepted publication goes first so backlog cannot age out
             # solely because newer feed items repeatedly take priority.
+            # Newest-first is the owner's 14 Dec decision and stays. Without
+            # reserved slots a run whose arrivals exceed MAX_BATCH would never
+            # serve the tail of this queue: the oldest waiting item loses every
+            # hour and ages out undelivered.
             stories = order_stories_for_delivery(stories, config)
-            stories, backlog = select_delivery_batch(
+            stories, backlog, oldest_reserved = select_delivery_batch(
                 stories, MAX_BATCH,
-                per_source_cap=config.get("max_batch_per_source", MAX_BATCH))
+                per_source_cap=config.get("max_batch_per_source", MAX_BATCH),
+                reserved_oldest=RESERVED_OLDEST_SLOTS)
+            if backlog or oldest_reserved:
+                print("RASD_OLDEST_BACKLOG_RESERVED slots=%d used=%d ids=%s"
+                      % (RESERVED_OLDEST_SLOTS, len(oldest_reserved),
+                         ",".join(oldest_reserved) or "-"), flush=True)
             phase_marker("selection_done")
             waiting = len(backlog)
             if waiting:

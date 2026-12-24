@@ -101,7 +101,7 @@ class OnePublisherCannotFillTheDigest(unittest.TestCase):
         stories += [self.story("Amwal Al Ghad native Atom", i, "b%d" % i) for i in range(5)]
         stories += [self.story("Al Shorouk native Economy RSS", i, "c%d" % i) for i in range(5)]
         ordered = order_stories_for_delivery(stories, ACTIVE)
-        batch, rest = select_delivery_batch(ordered, 15)
+        batch, rest, _reserved = select_delivery_batch(ordered, 15)
         sources = [s["source"] for s in batch]
         self.assertEqual(len(batch), 15)
         self.assertEqual(sources.count("Alborsa native Egyptian Economy RSS"), 5)
@@ -111,7 +111,7 @@ class OnePublisherCannotFillTheDigest(unittest.TestCase):
 
     def test_thin_day_still_fills_the_batch(self):
         stories = [self.story("Hapi native news RSS", i, "h%d" % i) for i in range(8)]
-        batch, rest = select_delivery_batch(stories, 15)
+        batch, rest, _reserved = select_delivery_batch(stories, 15)
         self.assertEqual(len(batch), 8)
         self.assertEqual(rest, [])
 
