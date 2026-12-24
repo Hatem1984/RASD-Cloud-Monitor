@@ -57,11 +57,16 @@ def _validate_queue(queue: dict) -> dict:
     for key, item in waiting.items():
         if not HEX_ID.fullmatch(key) or not isinstance(item, dict):
             raise ValueError("invalid_private_queue_item")
-        if set(item) != {"published_at", "source", "first_seen", "item"}:
+        # A row written before the candidate was stored carries only the three
+        # summary fields. It is still valid: it simply cannot be carried back.
+        if set(item) not in ({"published_at", "source", "first_seen"},
+                             {"published_at", "source", "first_seen", "item"}):
             raise ValueError("invalid_private_queue_item_shape")
         for key in ("published_at", "source", "first_seen"):
             if not isinstance(item[key], str) or not item[key]:
                 raise ValueError("invalid_private_queue_item_value")
+        if "item" not in item:
+            continue
         # The whole candidate is kept so an item that scrolls off its feed can
         # still be delivered later, instead of being counted as lost.
         carried = item["item"]
