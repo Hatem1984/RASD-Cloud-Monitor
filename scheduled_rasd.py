@@ -632,6 +632,22 @@ UNAVAILABLE_REASON_AR = {
     "http_403": "رفض الناشر الوصول",
     "http_429": "تقييد مؤقت من جوجل",
     "network_timeout": "انتهت مهلة الاتصال",
+    # Every code the fetcher can actually return must name itself, otherwise
+    # the reader gets the same empty phrase for unrelated faults.
+    "upstream_network_error": "لم يستجب الموقع",
+    "feed_http_or_redirect_error": "الموقع يحوّل الطلب إلى عنوان آخر",
+    "feed_redirect_blocked": "الموقع يحوّل الطلب إلى عنوان آخر",
+    "http_301": "الموقع يحوّل الطلب إلى عنوان آخر",
+    "http_302": "الموقع يحوّل الطلب إلى عنوان آخر",
+    "http_303": "الموقع يحوّل الطلب إلى عنوان آخر",
+    "http_307": "الموقع يحوّل الطلب إلى عنوان آخر",
+    "http_308": "الموقع يحوّل الطلب إلى عنوان آخر",
+    "feed_endpoint_not_reviewed": "المصدر غير معتمد في قائمة المصادر",
+    "rss_size_limit_exceeded": "خلاصة الأخبار تجاوزت الحد المسموح",
+    "rss_gzip_decode_failed": "تعذّر فك ضغط خلاصة الأخبار",
+    "not_rss": "الصفحة ليست خلاصة أخبار",
+    "DTD_or_entity_forbidden": "خلاصة الأخبار تحتوي بناءً غير مسموح",
+    "other": "خلل غير محدد في المصدر",
 }
 
 # Arabic display names for the sources that carry the ministry brief, so the
