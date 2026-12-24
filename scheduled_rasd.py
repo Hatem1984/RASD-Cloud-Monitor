@@ -556,6 +556,9 @@ FEED_NAME_AR = {
     "mit_tr": "إم آي تي تكنولوجي ريفيو",
     "verge_ai": "ذا فيرج",
     "techcrunch": "تك كرانش",
+    "elghad": "الغد",
+    "fintechgate": "فنتك جيت",
+    "cnbc_top": "سي إن بي سي",
 }
 
 
