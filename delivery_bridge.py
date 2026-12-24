@@ -57,11 +57,24 @@ def _validate_queue(queue: dict) -> dict:
     for key, item in waiting.items():
         if not HEX_ID.fullmatch(key) or not isinstance(item, dict):
             raise ValueError("invalid_private_queue_item")
-        if set(item) != {"published_at", "source", "first_seen"}:
+        if set(item) != {"published_at", "source", "first_seen", "item"}:
             raise ValueError("invalid_private_queue_item_shape")
-        for value in item.values():
-            if not isinstance(value, str) or not value:
+        for key in ("published_at", "source", "first_seen"):
+            if not isinstance(item[key], str) or not item[key]:
                 raise ValueError("invalid_private_queue_item_value")
+        # The whole candidate is kept so an item that scrolls off its feed can
+        # still be delivered later, instead of being counted as lost.
+        carried = item["item"]
+        if not isinstance(carried, dict):
+            raise ValueError("invalid_private_queue_carried_item")
+        for key in ("id", "url", "headline", "source",
+                    "published_at_cairo", "published_display_cairo"):
+            if not isinstance(carried.get(key), str) or not carried[key]:
+                raise ValueError("invalid_private_queue_carried_item")
+        if not carried["url"].startswith("https://") or len(carried["url"]) > 2048:
+            raise ValueError("invalid_private_queue_carried_url")
+        if len(json.dumps(carried, ensure_ascii=False)) > 4000:
+            raise ValueError("private_queue_carried_item_too_large")
     lost = queue["lost"]
     if not isinstance(lost, dict) or set(lost) != {"count", "by_day", "recent"}:
         raise ValueError("invalid_private_queue_loss_shape")
