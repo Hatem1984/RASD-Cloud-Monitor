@@ -36,10 +36,66 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+QUEUE_SCHEMA_VERSION = 3
+QUEUE_MAX_WAITING = 5000
+QUEUE_MAX_RECENT_LOSSES = 50
+LOST_REASONS = ("vanished_from_feed", "expired_before_delivery")
+DAY_KEY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def empty_queue() -> dict:
+    """The waiting set and the loss counter that survive between runs."""
+    return {"waiting": {}, "lost": {"count": 0, "by_day": {}, "recent": []}}
+
+
+def _validate_queue(queue: dict) -> dict:
+    if not isinstance(queue, dict) or set(queue) != {"waiting", "lost"}:
+        raise ValueError("invalid_private_queue_shape")
+    waiting = queue["waiting"]
+    if not isinstance(waiting, dict) or len(waiting) > QUEUE_MAX_WAITING:
+        raise ValueError("invalid_private_queue_waiting")
+    for key, item in waiting.items():
+        if not HEX_ID.fullmatch(key) or not isinstance(item, dict):
+            raise ValueError("invalid_private_queue_item")
+        if set(item) != {"published_at", "source", "first_seen"}:
+            raise ValueError("invalid_private_queue_item_shape")
+        for value in item.values():
+            if not isinstance(value, str) or not value:
+                raise ValueError("invalid_private_queue_item_value")
+    lost = queue["lost"]
+    if not isinstance(lost, dict) or set(lost) != {"count", "by_day", "recent"}:
+        raise ValueError("invalid_private_queue_loss_shape")
+    if type(lost["count"]) is not int or lost["count"] < 0:
+        raise ValueError("invalid_private_queue_loss_count")
+    if not isinstance(lost["by_day"], dict):
+        raise ValueError("invalid_private_queue_loss_days")
+    for day, number in lost["by_day"].items():
+        if not DAY_KEY.fullmatch(day) or type(number) is not int or number < 0:
+            raise ValueError("invalid_private_queue_loss_day")
+    if not isinstance(lost["recent"], list) or len(lost["recent"]) > QUEUE_MAX_RECENT_LOSSES:
+        raise ValueError("invalid_private_queue_loss_recent")
+    for row in lost["recent"]:
+        if not isinstance(row, dict) or set(row) != {"id", "day", "reason",
+                                                     "published_at", "source"}:
+            raise ValueError("invalid_private_queue_loss_row")
+        if not HEX_ID.fullmatch(str(row["id"])) or row["reason"] not in LOST_REASONS:
+            raise ValueError("invalid_private_queue_loss_row_value")
+        if not DAY_KEY.fullmatch(str(row["day"])):
+            raise ValueError("invalid_private_queue_loss_row_day")
+    return queue
+
+
 def validate_ledger(state: dict) -> dict:
-    if not isinstance(state, dict) or set(state) != {"schema_version", "entries", "approved_recipient_sha256"}:
+    if not isinstance(state, dict):
         raise ValueError("invalid_private_ledger_shape")
-    if (state["schema_version"] != 2 or not isinstance(state["entries"], dict)
+    version = state.get("schema_version")
+    expected = {"schema_version", "entries", "approved_recipient_sha256"}
+    if version == QUEUE_SCHEMA_VERSION:
+        expected = expected | {"queue"}
+    if set(state) != expected:
+        raise ValueError("invalid_private_ledger_shape")
+    if (version not in (2, QUEUE_SCHEMA_VERSION)
+            or not isinstance(state["entries"], dict)
             or not isinstance(state["approved_recipient_sha256"], str)
             or not RECIPIENT_DIGEST.fullmatch(state["approved_recipient_sha256"])):
         raise ValueError("invalid_private_ledger_version")
@@ -55,12 +111,26 @@ def validate_ledger(state: dict) -> dict:
         if item["status"] == "smtp_accepted":
             if not isinstance(item.get("accepted_at"), str) or not isinstance(item.get("message_id"), str):
                 raise ValueError("invalid_smtp_receipt")
+    if version == QUEUE_SCHEMA_VERSION:
+        _validate_queue(state["queue"])
     return state
+
+
+def upgraded_ledger(state: dict) -> dict:
+    """Return a schema-3 copy. A schema-2 ledger gains an empty queue."""
+    validate_ledger(state)
+    if state["schema_version"] == QUEUE_SCHEMA_VERSION:
+        return state
+    upgraded = json.loads(json.dumps(state))
+    upgraded["schema_version"] = QUEUE_SCHEMA_VERSION
+    upgraded["queue"] = empty_queue()
+    validate_ledger(upgraded)
+    return upgraded
 
 
 def reserve_entry(state: dict, key: str, clock: str) -> tuple[dict, str]:
     """Never automatically retry an existing reservation or accepted email."""
-    validate_ledger(state)
+    state = upgraded_ledger(state)
     if not isinstance(key, str) or not HEX_ID.fullmatch(key):
         raise ValueError("invalid_article_id")
     if key in state["entries"]:
@@ -73,7 +143,7 @@ def reserve_entry(state: dict, key: str, clock: str) -> tuple[dict, str]:
 
 
 def complete_entry(state: dict, key: str, clock: str, message_id: str) -> dict:
-    validate_ledger(state)
+    state = upgraded_ledger(state)
     entry = state["entries"].get(key)
     if not entry or entry["status"] != "reserved":
         raise ValueError("missing_or_final_reservation")
@@ -182,6 +252,30 @@ class PrivateGitHubLedger:
             if (not current_sha or current_sha == sha or
                     current["entries"].get(article_key) != final["entries"][article_key]):
                 raise original_error from None
+
+    def record_queue(self, waiting: dict, lost_events: list, day: str) -> dict:
+        """Persist the waiting set and the loss counter in the private ledger.
+
+        The queue shares the ledger file so one CAS write keeps delivery state
+        and queue state consistent. A schema-2 ledger is upgraded in place.
+        """
+        if not isinstance(waiting, dict) or not isinstance(lost_events, list):
+            raise ValueError("invalid_queue_payload")
+        if not DAY_KEY.fullmatch(str(day)):
+            raise ValueError("invalid_queue_day")
+        state, sha = self.read()
+        upgraded = upgraded_ledger(state)
+        queue = json.loads(json.dumps(upgraded["queue"]))
+        queue["waiting"] = waiting
+        for row in lost_events:
+            queue["lost"]["count"] += 1
+            queue["lost"]["by_day"][day] = queue["lost"]["by_day"].get(day, 0) + 1
+            queue["lost"]["recent"] = (queue["lost"]["recent"] + [row])[
+                -QUEUE_MAX_RECENT_LOSSES:]
+        upgraded["queue"] = queue
+        _validate_queue(queue)
+        self.write(upgraded, sha)
+        return queue
 
     def mark_smtp_accepted_many(self, article_keys: list[str],
                                 message_id: str) -> None:
