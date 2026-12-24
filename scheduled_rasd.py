@@ -233,6 +233,9 @@ def plan_queue_persistence(backlog: list, previous_waiting: dict, delivered_ids:
             "published_at": _queue_published_at(item),
             "source": str(item.get("source") or "unknown")[:80],
             "first_seen": str(prior.get("first_seen") or now_iso()),
+            "item": {field: str(item.get(field) or "") for field in (
+                "id", "url", "headline", "source", "published_at_cairo",
+                "published_display_cairo")},
         }
     lost = []
     for key, prior in (previous_waiting or {}).items():
@@ -248,6 +251,34 @@ def plan_queue_persistence(backlog: list, previous_waiting: dict, delivered_ids:
                      "reason": reason, "published_at": published[:40] or "unknown",
                      "source": str((prior or {}).get("source") or "unknown")[:80]})
     return waiting, lost
+
+
+def carried_waiting_items(previous_waiting: dict, entries: dict, now: datetime,
+                          max_age_hours=None) -> list:
+    """Approved stories from the stored queue that are still fresh and undelivered.
+
+    A publisher feed only carries its newest items, so an approved story that
+    scrolls off it would never be seen again. The stored queue keeps the whole
+    candidate, so it can still be delivered inside the freshness window. This is
+    the difference between "lost because the page is gone" and "lost because a
+    feed rotated", and only the first is a real loss.
+    """
+    carried = []
+    for key, row in (previous_waiting or {}).items():
+        if not isinstance(row, dict) or key in entries:
+            continue
+        item = row.get("item")
+        if not isinstance(item, dict):
+            continue
+        published = str(item.get("published_at_cairo") or "")
+        if isinstance(max_age_hours, int) and max_age_hours > 0:
+            age = _queue_age_hours(published, now)
+            if age is None or age > max_age_hours:
+                continue
+        if not item.get("id") or not str(item.get("url", "")).startswith("https://"):
+            continue
+        carried.append(dict(item))
+    return carried
 
 
 def persist_waiting_queue(ledger, backlog: list, delivered_ids: set, now: datetime,
@@ -1320,6 +1351,25 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 config, now, allow_degraded=True, source_records=health,
                 **({"age_hours":48} if mode == "interval_owner_once" else {}))
             phase_marker("discovery_done")
+            if mode != "interval_owner_once":
+                # Approved stories that scrolled off their feed but are still
+                # inside the freshness window are carried back into the pool
+                # instead of being counted as lost.
+                try:
+                    _previous = (upgraded_ledger(state).get("queue") or {}).get("waiting") or {}
+                    _carried = carried_waiting_items(
+                        _previous, state.get("entries", {}), now,
+                        config.get("delivery_max_age_hours"))
+                except (RuntimeError, ValueError, AttributeError):
+                    # A malformed or absent queue must never stop delivery.
+                    print("::warning::RASD_QUEUE_CARRY_FAILED", flush=True)
+                    _carried = []
+                if _carried:
+                    _seen = {a.get("id") for a in available}
+                    available = available + [a for a in _carried
+                                              if a.get("id") not in _seen]
+                    print("RASD_QUEUE_CARRIED_BACK count=%d" % len(_carried),
+                          flush=True)
             if mode == "interval_owner_once":
                 # Retrospective only: strictly Oct23 publisher timestamps.
                 available = [a for a in available
