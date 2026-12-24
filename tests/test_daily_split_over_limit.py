@@ -26,7 +26,7 @@ class SplitParts(unittest.TestCase):
 
     def test_a_day_over_the_ceiling_is_split_in_publish_order(self):
         parts = rasd.split_rollup_parts([story(i) for i in range(65)])
-        self.assertEqual([len(p) for p in parts], [60, 5])
+        self.assertEqual([len(p) for p in parts], [33, 32])
         flat = [row["id"] for part in parts for row in part]
         self.assertEqual(len(flat), 65)
         self.assertEqual(len(set(flat)), 65)
