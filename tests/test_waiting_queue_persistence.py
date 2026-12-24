@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 
 from daily_report import CAIRO
 from delivery_bridge import empty_queue, upgraded_ledger, validate_ledger
-from scheduled_rasd import plan_queue_persistence, persist_waiting_queue
+from scheduled_rasd import (carried_waiting_items, plan_queue_persistence,
+                            persist_waiting_queue)
 
 NOW = datetime(2026, 12, 24, 14, 30, tzinfo=timezone.utc)
 DIGEST = "a" * 64
@@ -118,7 +119,12 @@ class PersistQueue(unittest.TestCase):
     def test_the_queue_is_written_with_the_loss_count(self):
         previous = {"0" * 23 + "5": {"published_at": "2026-12-24 13:00 EET",
                                      "source": "vetogate",
-                                     "first_seen": "2026-12-24T11:00:00+00:00"}}
+                                     "first_seen": "2026-12-24T11:00:00+00:00",
+                                     "item": {"id": "0" * 23 + "5",
+                                              "url": "https://www.vetogate.com/x",
+                                              "headline": "h", "source": "vetogate",
+                                              "published_at_cairo": "2026-12-24 13:00 EET",
+                                              "published_display_cairo": "d"}}}
         state = ledger_state(version=3)
         state["queue"]["waiting"] = previous
         ledger = FakeLedger(state)
@@ -135,6 +141,43 @@ class PersistQueue(unittest.TestCase):
         queue = persist_waiting_queue(ledger, [], set(), NOW,
                                       {"delivery_max_age_hours": 6})
         self.assertIsNone(queue)
+
+
+def queue_row(article_id, published):
+    return {"published_at": published, "source": "vetogate",
+            "first_seen": "2026-12-24T11:00:00+00:00",
+            "item": {"id": article_id, "url": "https://www.vetogate.com/" + article_id,
+                     "headline": "h", "source": "vetogate",
+                     "published_at_cairo": published,
+                     "published_display_cairo": "24 December 2026"}}
+
+
+class CarriedWaitingItems(unittest.TestCase):
+    """A story that scrolls off its feed is still deliverable, not lost."""
+
+    def test_a_still_fresh_undelivered_item_is_carried_back(self):
+        key = "0" * 23 + "7"
+        carried = carried_waiting_items({key: queue_row(key, "2026-12-24 14:00 EET")},
+                                        {}, NOW, 6)
+        self.assertEqual([row["id"] for row in carried], [key])
+
+    def test_a_delivered_item_is_not_carried(self):
+        key = "0" * 23 + "8"
+        carried = carried_waiting_items(
+            {key: queue_row(key, "2026-12-24 14:00 EET")},
+            {key: entry("smtp_accepted")}, NOW, 6)
+        self.assertEqual(carried, [])
+
+    def test_an_item_past_the_window_is_not_carried(self):
+        key = "0" * 23 + "9"
+        carried = carried_waiting_items({key: queue_row(key, "2026-12-24 06:00 EET")},
+                                        {}, NOW, 6)
+        self.assertEqual(carried, [])
+
+    def test_a_row_without_the_stored_item_is_skipped(self):
+        carried = carried_waiting_items({"0" * 23 + "a": {"published_at": "x"}},
+                                        {}, NOW, 6)
+        self.assertEqual(carried, [])
 
 
 if __name__ == "__main__":
