@@ -24,7 +24,8 @@ from urllib.parse import urlsplit
 
 from cloud_proof_report import proof_capture, word_images_match_capture_digests
 from daily_report import CAIRO, cairo_display_time, render_docx
-from delivery_bridge import PrivateGitHubLedger, now_iso, reserve_entry
+from delivery_bridge import (PrivateGitHubLedger, now_iso, reserve_entry,
+                             upgraded_ledger)
 from monitor import SOURCE_FAILURE_CODES, article_id, inspect
 from gate11_runner import candidate_from_feed
 from known_dead_sources import confirmed_dead
@@ -93,6 +94,7 @@ def require_owner_control(now=None) -> str:
     return action
 
 MAX_WORD_BYTES = 8_000_000
+QUEUE_ARTICLE_ID = re.compile(r"^[0-9a-f]{24}$")
 MAX_BATCH = 15  # Existing production limit, unchanged.
 RESERVED_OLDEST_SLOTS = 3  # Backlog slots that go to the oldest waiting items.
 INTEREST_TIER_DEFAULT = 99
@@ -195,6 +197,79 @@ def select_delivery_batch(stories: list, limit: int,
     # slot came from the oldest end, so the report still leads with today's news.
     batch = [story for story in stories if id(story) in taken]
     return batch, rest, reserved_ids
+
+
+def _queue_published_at(item: dict) -> str:
+    stamp = item.get("published_at_cairo")
+    return str(stamp)[:40] if isinstance(stamp, str) and stamp else "unknown"
+
+
+def _queue_age_hours(published_at: str, now: datetime) -> float | None:
+    try:
+        published = datetime.strptime(published_at[:16], "%Y-%m-%d %H:%M").replace(
+            tzinfo=CAIRO)
+    except (TypeError, ValueError):
+        return None
+    return (now - published).total_seconds() / 3600.0
+
+
+def plan_queue_persistence(backlog: list, previous_waiting: dict, delivered_ids: set,
+                           now: datetime, max_age_hours=None) -> tuple[dict, list]:
+    """Waiting set for this hour, plus every waiting item that did not survive.
+
+    A waiting item leaves the queue in one of three ways: it is delivered, it
+    ages past the freshness window before delivery, or it disappears from the
+    publisher feeds. Only the last two are losses, and each is counted with its
+    reason, so the reports can say how many stories the pipeline actually lost
+    instead of hoping the number is zero.
+    """
+    waiting = {}
+    for item in backlog or []:
+        key = item.get("id")
+        if not isinstance(key, str) or not QUEUE_ARTICLE_ID.fullmatch(key):
+            continue
+        prior = (previous_waiting or {}).get(key) or {}
+        waiting[key] = {
+            "published_at": _queue_published_at(item),
+            "source": str(item.get("source") or "unknown")[:80],
+            "first_seen": str(prior.get("first_seen") or now_iso()),
+        }
+    lost = []
+    for key, prior in (previous_waiting or {}).items():
+        if key in waiting or key in (delivered_ids or set()):
+            continue
+        published = str((prior or {}).get("published_at") or "unknown")
+        reason = "vanished_from_feed"
+        if isinstance(max_age_hours, int) and max_age_hours > 0:
+            age = _queue_age_hours(published, now)
+            if age is not None and age > max_age_hours:
+                reason = "expired_before_delivery"
+        lost.append({"id": key, "day": now.astimezone(CAIRO).strftime("%Y-%m-%d"),
+                     "reason": reason, "published_at": published[:40] or "unknown",
+                     "source": str((prior or {}).get("source") or "unknown")[:80]})
+    return waiting, lost
+
+
+def persist_waiting_queue(ledger, backlog: list, delivered_ids: set, now: datetime,
+                          config: dict) -> dict | None:
+    """Store the waiting set and the loss counter. Never blocks delivery."""
+    day = now.astimezone(CAIRO).strftime("%Y-%m-%d")
+    try:
+        state, _sha = ledger.read()
+        previous = dict((upgraded_ledger(state).get("queue") or {}).get("waiting") or {})
+        waiting, lost = plan_queue_persistence(
+            backlog, previous, delivered_ids, now,
+            config.get("delivery_max_age_hours"))
+        queue = ledger.record_queue(waiting, lost, day)
+    except (RuntimeError, ValueError) as exc:
+        print("::warning::RASD_QUEUE_PERSIST_FAILED reason=%s"
+              % type(exc).__name__, flush=True)
+        return None
+    lost_stats = queue["lost"]
+    print("RASD_QUEUE_PERSISTED waiting=%d lost_today=%d lost_total=%d"
+          % (len(waiting), lost_stats["by_day"].get(day, 0), lost_stats["count"]),
+          flush=True)
+    return queue
 
 
 def automatic_daily_recovery_window(now: datetime) -> tuple[str, bool]:
@@ -1338,6 +1413,11 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
             # N separate writes that can leave a half-accepted daily rollup.
             ledger.mark_smtp_accepted_many(
                 [article["id"] for article in delivered], receipt)
+            # The queue is persisted only after the deliveries are durable, so
+            # an item that went out this hour is never counted as lost.
+            persist_waiting_queue(ledger, backlog,
+                                  {article["id"] for article in delivered},
+                                  now, config)
             phase_marker("interval_ledger_committed")
             return {"status": "smtp_accepted_unconfirmed_inbox",
                     "items": len(delivered), "source_limited": bool(limited or waiting),
