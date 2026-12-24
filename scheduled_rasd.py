@@ -513,6 +513,44 @@ def coverage_degraded(rejected: int, pending_approved_news: int,
         for row in source_records))
 
 
+INTERVAL_BODY_INTRO = ("تقرير رصد للمتابعة والتحليل. المرفق Word يحوي لقطات شاشة"
+                       " لصفحات الأخبار الأصلية، وعناوينها وتواريخها وروابطها.\n")
+
+# Plain Arabic for the reason codes a reader can act on. Anything else falls
+# back to a neutral phrase rather than leaking a machine code into the email.
+UNAVAILABLE_REASON_AR = {
+    "rss_xml_malformed": "أرسل الناشر خللًا في صيغة RSS",
+    "http_403": "رفض الناشر الوصول",
+    "http_429": "تقييد مؤقت من جوجل",
+    "network_timeout": "انتهت مهلة الاتصال",
+}
+
+
+def unavailable_source_sentence(config: dict, source_records: list[dict]) -> str:
+    """One plain sentence naming what could not be read, and why.
+
+    The reader should not have to open the Word file to learn what the partial
+    coverage label means. One sentence only, even when several sources failed.
+    """
+    failed = [row for row in source_records if row.get("status") != "ok"]
+    if not failed:
+        return ""
+    names = {feed.get("id"): feed.get("name") or feed.get("id")
+             for feed in config.get("feeds", [])}
+    first = failed[0]
+    label = names.get(first.get("feed_id")) or first.get("feed_id")
+    reason = UNAVAILABLE_REASON_AR.get(first.get("error_code") or "",
+                                       "تعذّر الوصول إليه")
+    if len(failed) == 1:
+        sentence = ("ملاحظة تغطية: تعذّر قراءة مصدر واحد في هذه الفترة وهو "
+                    + str(label) + " لأن " + reason)
+    else:
+        sentence = ("ملاحظة تغطية: تعذّر قراءة " + str(len(failed))
+                    + " مصادر في هذه الفترة، أولها " + str(label)
+                    + " لأن " + reason)
+    return sentence + ".\n"
+
+
 def dead_source_note(source_records: list[dict]) -> str:
     """One plain sentence for the report body; never part of the subject."""
     dead = [row["feed_id"] for row in source_records
@@ -780,9 +818,7 @@ def send_one_word(word: Path, *, sender: str, recipient: str, password: str,
     msg["Message-ID"] = f"<rasd-{key}@gmail.com>"
     msg["X-RASD-Delivery-ID"] = key
     msg.set_content(
-        (body_text if body_text is not None else
-        "تقرير رصد للمتابعة والتحليل. المرفق Word يحوي لقطات شاشة"
-        " لصفحات الأخبار الأصلية، وعناوينها وتواريخها وروابطها.\n")
+        (body_text if body_text is not None else INTERVAL_BODY_INTRO)
         + "\nنسخة PDF مطابقة مرفقة للقراءة على الهاتف.\n")
     attach_report_pair(msg, word.read_bytes(), word.name, prepared_pair=prepared_pair)
     # NEVER retry after an uncertain SMTP exception; private reservation stays HOLD.
@@ -1198,9 +1234,12 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
             message_key = digest_key("interval:" + window + ":" + ",".join(x["id"] for x in delivered))
             subject = title + (" [تغطية جزئية/متأخرة]" if limited or waiting else "")
             phase_marker("interval_smtp_start")
-            receipt = send_one_word(doc, sender=sender, recipient=recipient,
-                                    password=password, subject=subject, key=message_key,
-                                    prepared_pair=prepared_pair)
+            receipt = send_one_word(
+                doc, sender=sender, recipient=recipient,
+                password=password, subject=subject, key=message_key,
+                body_text=(INTERVAL_BODY_INTRO
+                           + unavailable_source_sentence(config, health)),
+                prepared_pair=prepared_pair)
             phase_marker("interval_smtp_accepted")
             # SMTP accepts exactly one Word message containing N stories.
             # Persist all N receipts together in ONE private CAS commit, not
