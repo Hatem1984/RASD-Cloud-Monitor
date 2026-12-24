@@ -1109,7 +1109,13 @@ def split_rollup_parts(news: list, limit: int = MAX_ROLLUP) -> list[list]:
     if type(limit) is not int or limit <= 0:
         raise ValueError("invalid_rollup_part_limit")
     ordered = sorted(news, key=lambda x: (x["published_at_cairo"], x["id"]))
-    return [ordered[i:i + limit] for i in range(0, len(ordered), limit)]
+    if len(ordered) <= limit:
+        return [ordered]
+    # Balance the parts instead of filling each one to the ceiling: 65 items
+    # become 33 and 32, not 60 and 5.
+    count = -(-len(ordered) // limit)
+    size = -(-len(ordered) // count)
+    return [ordered[i:i + size] for i in range(0, len(ordered), size)]
 
 
 def rollup_part_key(day: str, index: int, total: int) -> str:
