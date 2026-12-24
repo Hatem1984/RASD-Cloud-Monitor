@@ -678,13 +678,6 @@ FEED_NAME_AR = {
     "mit_tr": "إم آي تي تكنولوجي ريفيو",
     "verge_ai": "ذا فيرج",
     "techcrunch": "تك كرانش",
-    "elghad": "الغد",
-    "fintechgate": "فنتك جيت",
-    "cnbc_top": "سي إن بي سي",
-    "gnews_planning_minister": "وزير التخطيط",
-    "gnews_planning_ministry": "وزارة التخطيط والتعاون الدولي",
-    "gnews_planning_institute": "معهد التخطيط القومي",
-    "gnews_planning_minister_f": "وزيرة التخطيط",
 }
 
 

@@ -46,8 +46,6 @@ APPROVED_FEED_URLS = frozenset({
     "https://www.shorouknews.com/Economy/rss",
     "https://alborsaanews.com/category/%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%89/feed",
     "https://aawsat.com/feed",
-    "https://elghad.news/feed/",
-    "https://fintechgate.net/rss.aspx",
     "https://arabic.cnn.com/api/v1/rss/rss.xml",
     "https://feeds.bbci.co.uk/arabic/rss.xml",
     "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9",
