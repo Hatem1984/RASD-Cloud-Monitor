@@ -86,6 +86,16 @@ class EmailCoverageNote(unittest.TestCase):
         self.assertIn("خلل مؤقت في خادم الناشر", note)
 
 
+    def test_a_page_instead_of_a_feed_is_said_in_arabic(self):
+        note = scheduled_rasd.unavailable_source_sentence(
+            CONFIG, [{"feed_id": "almasryalyoum", "status": "failed",
+                      "failure_code": "rss_xml_malformed",
+                      "html_instead_of_feed": True}])
+        self.assertIn("أعاد الموقع صفحة غير صالحة بدلًا من خلاصة الأخبار", note)
+        self.assertNotIn("html_instead_of_feed", note)
+        self.assertNotIn("html", note.lower())
+
+
 
 if __name__ == "__main__":
     unittest.main()

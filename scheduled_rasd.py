@@ -420,6 +420,9 @@ def discover_interval_news(config: dict, now: datetime, *, inspector=inspect,
             **({"failure_code": s["error_code"]}
                if s.get("status") == "failed" and "error_code" in s
                else {}),
+            # A page instead of a feed is a different story from broken XML.
+            **({"html_instead_of_feed": True}
+               if s.get("xml_input_looked_like_html") else {}),
         } for s in observed["sources"])
     if not allow_degraded and any(s["status"] != "ok" for s in observed["sources"]):
         raise RuntimeError("source_not_healthy")
@@ -586,7 +589,10 @@ def unavailable_source_sentence(config: dict, source_records: list[dict]) -> str
     label = FEED_NAME_AR.get(feed_id) or names.get(feed_id) or feed_id
     label = str(label).replace("Google News: ", "")
     code = first.get("error_code") or first.get("failure_code") or ""
-    reason = _reason_ar(str(code))
+    if first.get("html_instead_of_feed"):
+        reason = "أعاد الموقع صفحة غير صالحة بدلًا من خلاصة الأخبار"
+    else:
+        reason = _reason_ar(str(code))
     if len(failed) == 1:
         sentence = ("ملاحظة تغطية: تعذّر قراءة مصدر واحد في هذه الفترة وهو "
                     + str(label) + " لأن " + reason)

@@ -756,10 +756,22 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     record["network_retry_delayed"] = True
                     sleep(1.25)
         if record["status"] != "ok":
+            # A body that starts as an HTML page is not a broken feed. Set the
+            # flag from the bytes themselves so it is true on every failure
+            # path, including the DTD guard that refuses an HTML page early.
+            body = data if isinstance(data, bytes) else b""
+            if (record.get("xml_input_looked_like_html") is not True
+                    and body.lstrip()[:64].lower().startswith(
+                        (b"<html", b"<!doctype html"))):
+                record["xml_input_looked_like_html"] = True
             # Bounded diagnostic only: feed id and reviewed code, never the
             # publisher's response text, URL parameters or exception string.
-            print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s"
-                  % (record["feed_id"], record.get("error_code") or "other"),
+            # html=1 means the response was an HTML page, not a feed: the
+            # difference between "the publisher was down" and "the feed is
+            # broken". Only a flag, never the body.
+            print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s html=%d"
+                  % (record["feed_id"], record.get("error_code") or "other",
+                     1 if record.get("xml_input_looked_like_html") else 0),
                   flush=True)
         sources.append(record)
     if require_complete_items:
