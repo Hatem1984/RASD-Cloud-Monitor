@@ -628,7 +628,7 @@ INTERVAL_BODY_INTRO = ("تقرير رصد للمتابعة والتحليل. ا�
 # Plain Arabic for the reason codes a reader can act on. Anything else falls
 # back to a neutral phrase rather than leaking a machine code into the email.
 UNAVAILABLE_REASON_AR = {
-    "rss_xml_malformed": "أرسل الناشر خللًا في صيغة RSS",
+    "rss_xml_malformed": "خلل في صيغة RSS من جهة الناشر",
     "http_403": "رفض الناشر الوصول",
     "http_429": "تقييد مؤقت من جوجل",
     "network_timeout": "انتهت مهلة الاتصال",
@@ -701,11 +701,11 @@ def unavailable_source_sentence(config: dict, source_records: list[dict]) -> str
         reason = _reason_ar(str(code))
     if len(failed) == 1:
         sentence = ("ملاحظة تغطية: تعذّر قراءة مصدر واحد في هذه الفترة وهو "
-                    + str(label) + " لأن " + reason)
+                    + str(label) + "، والسبب: " + reason)
     else:
         sentence = ("ملاحظة تغطية: تعذّر قراءة " + str(len(failed))
                     + " مصادر في هذه الفترة، أولها " + str(label)
-                    + " لأن " + reason)
+                    + "، والسبب: " + reason)
     return sentence + ".\n"
 
 
