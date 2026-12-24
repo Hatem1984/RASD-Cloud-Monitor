@@ -1098,24 +1098,50 @@ def news_for_rollup(state: dict, day: str, config: dict,
     # for cross-publisher duplicates BEFORE sending and private reservation.
     return sorted(news, key=lambda x: (x["published_at_cairo"], x["id"]))
 
-def split_rollup_parts(news: list, limit: int = MAX_ROLLUP) -> list[list]:
+def split_rollup_parts(news: list, state: dict | None = None,
+                       limit: int = MAX_ROLLUP) -> list[list]:
     """Split an over-sized day into ordered parts, none over `limit`.
 
     A day bigger than one bulletin is split rather than refused or truncated:
     the reader gets two labelled parts instead of nothing, and no accepted
     story is dropped. Parts are ordered by publish time, so part one is the
     earlier half of the day.
+
+    Stories that travelled in the SAME sent hourly Word stay together: the
+    daily is consolidated from those Words, and the consolidator checks each
+    Word's images against the stories it is given. Splitting a Word across two
+    parts would ask it for a subset of a Word's pictures and hold.
     """
     if type(limit) is not int or limit <= 0:
         raise ValueError("invalid_rollup_part_limit")
     ordered = sorted(news, key=lambda x: (x["published_at_cairo"], x["id"]))
     if len(ordered) <= limit:
         return [ordered]
-    # Balance the parts instead of filling each one to the ceiling: 65 items
-    # become 33 and 32, not 60 and 5.
+    groups = []
+    if isinstance(state, dict) and isinstance(state.get("entries"), dict):
+        by_message = {}
+        for row in ordered:
+            entry = state["entries"].get(row.get("id")) or {}
+            key = entry.get("message_id") or row["id"]
+            by_message.setdefault(key, []).append(row)
+        groups = list(by_message.values())
+        groups.sort(key=lambda g: (g[0]["published_at_cairo"], g[0]["id"]))
+    else:
+        groups = [[row] for row in ordered]
     count = -(-len(ordered) // limit)
-    size = -(-len(ordered) // count)
-    return [ordered[i:i + size] for i in range(0, len(ordered), size)]
+    target = len(ordered) / count
+    parts, current, running = [], [], 0
+    for group in groups:
+        current.extend(group)
+        running += len(group)
+        # Cut at a Word boundary once this part is at least its balanced share,
+        # so a 65-item day becomes two parts rather than three ragged ones.
+        if len(parts) < count - 1 and running >= target:
+            parts.append(current)
+            current, running = [], 0
+    if current:
+        parts.append(current)
+    return parts
 
 
 def rollup_part_key(day: str, index: int, total: int) -> str:
@@ -1639,7 +1665,7 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
             stories = news_for_rollup(state, day, config, allow_overflow=True)
             phase_marker("rollup_items_validated")
             day_label, end_label = cairo_rollup_label(day)
-            parts = split_rollup_parts(stories)
+            parts = split_rollup_parts(stories, state)
             if len(parts) > 1:
                 print("RASD_ROLLUP_SPLIT parts=%d items=%d"
                       % (len(parts), len(stories)), flush=True)
