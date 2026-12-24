@@ -549,7 +549,11 @@ def apply_masry_supplement(config, sources, discovered, checked, fetch):
 # refusing. It is the only source family that recovers from a short pause, so
 # one spaced retry is allowed for it and for nothing else; every other 429
 # stays a hold, and every other publisher keeps the short transient retry.
-GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS = 8.0
+# The 23:00Z run on 23 Dec answered 429 on a ministry search feed and did not
+# recover after an 8s pause, while the 21:00Z run did recover after 8s. The
+# throttle lasts longer than 8s sometimes, so the single retry waits longer,
+# still bounded, and only for Google's own search feeds.
+GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS = 20.0
 GOOGLE_NEWS_FEED_SPACING_SECONDS = 1.5
 
 
