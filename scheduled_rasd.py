@@ -618,6 +618,16 @@ def prepare_source_limited_verified_word(items: list[dict], config: dict,
     if any(x.get("possible_related_coverage") for x in selected):
         limitations += ' توجد تغطيات محتمل ارتباطها بحدث سابق؛ تم الاحتفاظ بالروابط المختلفة لتجنب إسقاط تحديث حقيقي.'
     limitations += dead_source_note(source_records)
+    normalised = [row["feed_id"] for row in source_records
+                  if row.get("xml_entities_normalised")]
+    if normalised:
+        # Say it plainly: the publisher's feed was malformed and a named set of
+        # HTML entities was rewritten to its numeric form. The article text is
+        # untouched, and the reader can see that normalisation happened.
+        limitations += (
+            " ملاحظة توثيق: المصدر التالي أرسل رموز HTML غير معرّفة في XML"
+            " فحُوّلت الرموز المسماة إلى مقابلها الرقمي دون أي تغيير في النص: "
+            + "، ".join(normalised) + ".")
     if degraded:
         limitations += (
             f" تغطية جزئية معلنة: {rejected} روابط مطابقة تعذر إثبات صورها؛"

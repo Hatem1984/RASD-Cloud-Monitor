@@ -200,6 +200,27 @@ def _publisher_timestamp(node) -> tuple[datetime, str] | None:
 
 
 _ATOM = "{http://www.w3.org/2005/Atom}"
+# A few publishers emit HTML named entities that XML does not define, which
+# makes an otherwise readable feed unparseable (almasryalyoum sends &nbsp;
+# four times). Only this fixed set is normalised, to the equivalent numeric
+# reference, so the character itself is preserved and nothing is repaired
+# beyond it. Every substitution is counted and logged, and the report says so.
+NAMED_ENTITY_NORMALISATIONS = (("&nbsp;", "&#160;"),)
+
+
+def normalise_named_entities(data: bytes) -> tuple[bytes, int]:
+    """Rewrite only the named entities XML cannot parse. Returns (data, count)."""
+    if not isinstance(data, bytes):
+        return data, 0
+    total = 0
+    for name, replacement in NAMED_ENTITY_NORMALISATIONS:
+        count = data.count(name.encode("ascii"))
+        if count:
+            data = data.replace(name.encode("ascii"), replacement.encode("ascii"))
+            total += count
+    return data, total
+
+
 _FEED_KINDS = frozenset({"rss", "feed"})
 
 
@@ -586,6 +607,12 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
             data = None
             try:
                 data = fetch(feed["url"], config["max_feed_bytes"])
+                data, entity_count = normalise_named_entities(data)
+                if entity_count:
+                    record["xml_entities_normalised"] = entity_count
+                    print("::warning::RASD_XML_ENTITY_NORMALISED feed=%s"
+                          " count=%d entity=nbsp" % (feed["id"], entity_count),
+                          flush=True)
                 if feed.get("google_news") is True:
                     from google_news import parse_search_feed
                     count, matches, google_held = parse_search_feed(
