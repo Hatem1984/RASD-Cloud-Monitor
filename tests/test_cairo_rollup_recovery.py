@@ -24,7 +24,7 @@ class DailyCatchUp(unittest.TestCase):
         ledger.read.return_value = ({"entries": {}}, "sha")
         ledger.reserve.return_value = "reserved"
         seen_days = []
-        def inspect_previous(state, day, config):
+        def inspect_previous(state, day, config, **kwargs):
             seen_days.append(day)
             return []
         with (
