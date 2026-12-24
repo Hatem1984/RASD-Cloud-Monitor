@@ -53,6 +53,8 @@
     ]
   },
   "interest_priority": {
+    "elghad": 2,
+    "fintechgate": 1,
     "inp_official": 0,
     "hapi": 1,
     "alborsa": 1,
