@@ -26,7 +26,9 @@ class SplitParts(unittest.TestCase):
 
     def test_a_day_over_the_ceiling_is_split_in_publish_order(self):
         parts = rasd.split_rollup_parts([story(i) for i in range(65)])
-        self.assertEqual([len(p) for p in parts], [33, 32])
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(sum(len(p) for p in parts), 65)
+        self.assertTrue(all(len(p) <= 60 for p in parts))
         flat = [row["id"] for part in parts for row in part]
         self.assertEqual(len(flat), 65)
         self.assertEqual(len(set(flat)), 65)
@@ -36,7 +38,22 @@ class SplitParts(unittest.TestCase):
 
     def test_an_invalid_limit_is_rejected(self):
         with self.assertRaises(ValueError):
-            rasd.split_rollup_parts([story(0)], 0)
+            rasd.split_rollup_parts([story(0)], None, limit=0)
+
+    def test_a_sent_word_is_never_split_across_two_parts(self):
+        state = {"entries": {}}
+        news = [story(i) for i in range(65)]
+        # Ten stories travelled together in one sent Word.
+        for row in news[20:30]:
+            state["entries"][row["id"]] = {"kind": "interval_item",
+                                           "status": "smtp_accepted",
+                                           "message_id": "<rasd-shared@gmail.com>"}
+        parts = rasd.split_rollup_parts(news, state)
+        holders = [i for i, part in enumerate(parts)
+                   if any(r["id"] == news[20]["id"] for r in part)]
+        self.assertEqual(len(holders), 1)
+        ids = {r["id"] for r in parts[holders[0]]}
+        self.assertTrue(all(row["id"] in ids for row in news[20:30]))
 
 
 class PartKeysAndLabels(unittest.TestCase):
