@@ -679,6 +679,19 @@ UNAVAILABLE_REASON_AR = {
     "not_rss": "الصفحة ليست خلاصة أخبار",
     "DTD_or_entity_forbidden": "خلاصة الأخبار تحتوي بناءً غير مسموح",
     "other": "خلل غير محدد في المصدر",
+    # The verification holds. These are the codes the fetcher raises when it
+    # cannot prove an item, and each one is a different fault for the reader.
+    "alborsa_listing_coverage_hold": "لم يُثبت تطابق قائمة أخبار البورصة",
+    "rss_channel_unverifiable": "تعذّر التحقق من بيانات قناة الناشر",
+    "rss_original_item_identity_unverifiable":
+        "تعذّر التحقق من هوية الخبر في صفحة الناشر",
+    "rss_original_item_date_unverifiable":
+        "تعذّر التحقق من تاريخ النشر في صفحة الناشر",
+    "rss_original_duplicate_conflict": "تكرار متعارض داخل خلاصة الناشر",
+    "rss_original_publisher_date_conflict_hold":
+        "تعارض بين تاريخ الخلاصة وتاريخ صفحة الناشر",
+    "rss_supplement_coverage_hold": "تعذّر إثبات تغطية المصدر الإضافي",
+    "rss_supplement_identity_conflict": "تعارض في هوية خبر المصدر الإضافي",
 }
 
 # Arabic display names for the sources that carry the ministry brief, so the
