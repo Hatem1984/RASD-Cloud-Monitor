@@ -1,0 +1,46 @@
+{
+  "schema_version": 3,
+  "approved_recipient_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "entries": {
+    "00000000000000000000000c": {
+      "status": "smtp_accepted",
+      "reserved_at": "2026-12-24T10:00:00+00:00",
+      "accepted_at": "2026-12-24T10:00:05+00:00",
+      "message_id": "<rasd-fixture@gmail.com>"
+    }
+  },
+  "queue": {
+    "waiting": {
+      "892e32273a0bba8a0f4e498e": {
+        "published_at": "2026-12-24 16:06 EET",
+        "source": "Masrawy native Egyptian Economy RSS",
+        "first_seen": "2026-12-24T15:05:20+00:00"
+      },
+      "ba28ffe360c85da15151182d": {
+        "published_at": "2026-12-24 11:58 EET",
+        "source": "Al Nahar Egypt native news RSS",
+        "first_seen": "2026-12-24T15:05:20+00:00"
+      },
+      "e396bbdbc579cfd41dc3ca27": {
+        "published_at": "2026-12-24 16:41 EET",
+        "source": "بوابة الأهرام",
+        "first_seen": "2026-12-24T15:05:20+00:00"
+      }
+    },
+    "lost": {
+      "count": 7,
+      "by_day": {
+        "2026-12-24": 7
+      },
+      "recent": [
+        {
+          "id": "00000000000000000000000d",
+          "day": "2026-12-24",
+          "reason": "vanished_from_feed",
+          "published_at": "2026-12-24 12:48 EET",
+          "source": "اليوم السابع"
+        }
+      ]
+    }
+  }
+}
