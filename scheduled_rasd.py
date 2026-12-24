@@ -1059,7 +1059,8 @@ def send_one_word(word: Path, *, sender: str, recipient: str, password: str,
     return str(msg["Message-ID"])
 
 
-def news_for_rollup(state: dict, day: str, config: dict) -> list[dict]:
+def news_for_rollup(state: dict, day: str, config: dict,
+                    allow_overflow: bool = False) -> list[dict]:
     """Roll up accepted mail in [prior 22:00 Cairo, today's 22:00 Cairo).
 
     Calendar midnight is NOT the operational report cutoff. A news alert
@@ -1090,12 +1091,101 @@ def news_for_rollup(state: dict, day: str, config: dict) -> list[dict]:
             raise RuntimeError("private_sent_news_corrupted")
         validate_story(item, config)
         news.append(item)
-    if len(news) > MAX_ROLLUP:
+    if len(news) > MAX_ROLLUP and not allow_overflow:
         raise RuntimeError("rollup_exceeds_60_verified_items_manual_review")
     # All original items from each SENT Word must remain intact for Gmail
     # archive attachment verification. Fresh future intervals are filtered
     # for cross-publisher duplicates BEFORE sending and private reservation.
     return sorted(news, key=lambda x: (x["published_at_cairo"], x["id"]))
+
+def split_rollup_parts(news: list, limit: int = MAX_ROLLUP) -> list[list]:
+    """Split an over-sized day into ordered parts, none over `limit`.
+
+    A day bigger than one bulletin is split rather than refused or truncated:
+    the reader gets two labelled parts instead of nothing, and no accepted
+    story is dropped. Parts are ordered by publish time, so part one is the
+    earlier half of the day.
+    """
+    if type(limit) is not int or limit <= 0:
+        raise ValueError("invalid_rollup_part_limit")
+    ordered = sorted(news, key=lambda x: (x["published_at_cairo"], x["id"]))
+    return [ordered[i:i + limit] for i in range(0, len(ordered), limit)]
+
+
+def rollup_part_key(day: str, index: int, total: int) -> str:
+    """One private ledger key per part; a single-part day keeps the old key."""
+    if total == 1:
+        return digest_key("rollup:" + day)
+    return digest_key("rollup:%s:part%d" % (day, index))
+
+
+def rollup_part_title(day_label: str, index: int, total: int) -> str:
+    base = "رصد | التقرير المجمع للأخبار المرسلة | " + day_label
+    if total == 1:
+        return base
+    ordinal = {1: "الأول", 2: "الثاني", 3: "الثالث", 4: "الرابع"}.get(index, str(index))
+    return base + " — الجزء " + ordinal + " من " + str(total)
+
+
+def rollup_split_body(index: int, total: int, items: int, day_items: int) -> str:
+    """The first line a reader sees when a day arrives in more than one part."""
+    ordinal = {1: "الأول", 2: "الثاني", 3: "الثالث", 4: "الرابع"}.get(index, str(index))
+    return ("تجاوز عدد الأخبار المقبولة اليوم حجم نشرة واحدة، لذلك يصل "
+            "التقرير المجمع في " + str(total) + " أجزاء. هذا الجزء "
+            + ordinal + " ويحوي " + str(items) + " خبرًا من أصل "
+            + str(day_items) + " خبرًا، ولم يُحذف أي خبر.\n")
+
+
+def send_split_rollup(*, parts: list, day: str, config: dict, output: Path,
+                      state: dict, ledger, sender: str, recipient: str,
+                      password: str, day_label: str, end_label: str) -> dict:
+    """Send one labelled daily Word per part; no story is dropped or duplicated.
+
+    Each part has its own private ledger key, so a part already sent is never
+    sent again and a resumed run can finish the remaining parts. An integrity
+    failure inside a part stops the sequence and surfaces as a failure: a
+    half-delivered daily is reported, never papered over.
+    """
+    total = len(parts)
+    day_items = sum(len(part) for part in parts)
+    receipts = []
+    for index, part in enumerate(parts, start=1):
+        key = rollup_part_key(day, index, total)
+        if key in state.get("entries", {}):
+            continue
+        title = rollup_part_title(day_label, index, total)
+        if os.environ.get("RASD_DAILY_SENT_ARCHIVE_ENABLED") == "true":
+            from daily_sent_consolidator import consolidate_sent_words
+            doc, _ = consolidate_sent_words(
+                part, state, output, sender=sender, recipient=recipient,
+                app_password=password,
+                approved_copy=approved_report_copy(sender, recipient),
+                title=title,
+                start="الساعة 22:00 من اليوم السابق بتوقيت القاهرة",
+                end=end_label, config=config)
+        else:
+            doc, _ = prepare_word(
+                part, config, output, title=title,
+                start="الساعة 22:00 من اليوم السابق بتوقيت القاهرة",
+                end=end_label)
+        prepared_pair = prepare_report_pair(doc)
+        if ledger.reserve(key, recipient) != "reserved":
+            raise RuntimeError("rollup_part_not_reserved")
+        receipt = send_one_word(
+            doc, prepared_pair=prepared_pair, sender=sender,
+            recipient=recipient, password=password, subject=title, key=key,
+            body_text=rollup_split_body(index, total, len(part), day_items))
+        ledger.mark_smtp_accepted(key, receipt)
+        receipts.append(receipt)
+    return {
+        "status": "daily_split_smtp_accepted_unconfirmed_inbox",
+        "parts": total,
+        "items": day_items,
+        "parts_sent_this_run": len(receipts),
+        "smtp_accepted": True,
+        "inbox_delivery_verified": False,
+    }
+
 
 def smart_interval_no_mail(*, config: dict, health: list[dict],
                            window: str, held_articles: int = 0,
@@ -1540,9 +1630,18 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                     }
                 raise RuntimeError("daily_rollup_ledger_status_invalid")
             phase_marker("rollup_start")
-            stories = news_for_rollup(state, day, config)
+            stories = news_for_rollup(state, day, config, allow_overflow=True)
             phase_marker("rollup_items_validated")
             day_label, end_label = cairo_rollup_label(day)
+            parts = split_rollup_parts(stories)
+            if len(parts) > 1:
+                print("RASD_ROLLUP_SPLIT parts=%d items=%d"
+                      % (len(parts), len(stories)), flush=True)
+                return send_split_rollup(
+                    parts=parts, day=day, config=config, output=output,
+                    state=state, ledger=ledger, sender=sender,
+                    recipient=recipient, password=password,
+                    day_label=day_label, end_label=end_label)
             if not stories:
                 # No accepted verified newsroom items is itself a genuine
                 # daily operational fact. Deliver an explicitly labelled
