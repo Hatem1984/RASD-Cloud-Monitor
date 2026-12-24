@@ -102,21 +102,17 @@ if __name__ == "__main__":
 
 
 class NoSilentGenericReason(unittest.TestCase):
-    """A failure code that the fetcher can return must never read as the same
-    empty phrase for unrelated faults. This is the guard for the 16:00 report,
-    where fintechgate.net failed and the reader was told only that the source
-    "could not be reached".
+    """Every code the fetcher can raise must read as its own fault.
+
+    The 16:00 report named fintechgate.net with "could not be reached" for a
+    code the map did not cover, and the 21:00 report did the same for alborsa's
+    listing hold. This iterates monitor.SOURCE_FAILURE_CODES itself, so a code
+    added to the fetcher later cannot reach the reader as the same empty phrase.
     """
 
-    CODES = ("upstream_network_error", "feed_http_or_redirect_error",
-             "feed_redirect_blocked", "http_301", "http_302", "http_303",
-             "http_307", "http_308", "feed_endpoint_not_reviewed",
-             "rss_size_limit_exceeded", "rss_gzip_decode_failed", "not_rss",
-             "DTD_or_entity_forbidden", "rss_xml_malformed", "http_403",
-             "http_429", "network_timeout", "http_500", "http_503", "other")
-
     def test_every_reachable_code_has_its_own_arabic_reason(self):
+        from monitor import SOURCE_FAILURE_CODES
         generic = scheduled_rasd._reason_ar("a_code_that_does_not_exist")
-        for code in self.CODES:
-            with self.subTest(code=code):
-                self.assertNotEqual(scheduled_rasd._reason_ar(code), generic)
+        unmapped = [code for code in sorted(SOURCE_FAILURE_CODES)
+                    if scheduled_rasd._reason_ar(code) == generic]
+        self.assertEqual(unmapped, [])
