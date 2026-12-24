@@ -31,6 +31,7 @@ class EmailCoverageNote(unittest.TestCase):
         note = scheduled_rasd.unavailable_source_sentence(
             CONFIG, [record("almasryalyoum", "failed", "rss_xml_malformed")])
         self.assertIn("المصري اليوم", note)
+        self.assertNotIn("Al Masry Al Youm native news RSS", note)
         self.assertIn("أرسل الناشر خللًا في صيغة RSS", note)
         self.assertNotIn("rss_xml_malformed", note)
         self.assertEqual(note.count("."), 1)
@@ -46,8 +47,14 @@ class EmailCoverageNote(unittest.TestCase):
 
     def test_an_unknown_reason_stays_generic(self):
         note = scheduled_rasd.unavailable_source_sentence(
-            CONFIG, [record("hapi", "failed", "rss_original_item_future_date")])
+            CONFIG, [record("hapi", "failed", "something_new")])
         self.assertIn("تعذّر الوصول إليه", note)
+        self.assertNotIn("something_new", note)
+
+    def test_a_future_dated_item_says_so(self):
+        note = scheduled_rasd.unavailable_source_sentence(
+            CONFIG, [record("hapi", "failed", "rss_original_item_future_date")])
+        self.assertIn("تاريخ النشر لدى الناشر غير متوافق", note)
         self.assertNotIn("rss_original_item_future_date", note)
 
     def test_several_failures_stay_one_sentence(self):
@@ -58,6 +65,26 @@ class EmailCoverageNote(unittest.TestCase):
         self.assertIn("3 مصادر", note)
         self.assertIn("أولها المصري اليوم", note)
         self.assertEqual(note.count("."), 1)
+
+    def test_the_source_is_named_in_arabic_not_by_its_internal_label(self):
+        note = scheduled_rasd.unavailable_source_sentence(
+            CONFIG, [record("inp_official", "failed", "other")])
+        self.assertIn("معهد التخطيط القومي", note)
+        self.assertNotIn("National Planning Institute", note)
+
+    def test_the_failure_code_from_the_interval_records_is_used(self):
+        # discover_interval_news records the code as failure_code.
+        note = scheduled_rasd.unavailable_source_sentence(
+            CONFIG, [{"feed_id": "almasryalyoum", "status": "failed",
+                      "failure_code": "rss_xml_malformed"}])
+        self.assertIn("أرسل الناشر خللًا في صيغة RSS", note)
+        self.assertNotIn("تعذّر الوصول إليه", note)
+
+    def test_an_http_5xx_reads_as_a_temporary_server_fault(self):
+        note = scheduled_rasd.unavailable_source_sentence(
+            CONFIG, [record("hapi", "failed", "http_503")])
+        self.assertIn("خلل مؤقت في خادم الناشر", note)
+
 
 
 if __name__ == "__main__":
