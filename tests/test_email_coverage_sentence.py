@@ -32,7 +32,7 @@ class EmailCoverageNote(unittest.TestCase):
             CONFIG, [record("almasryalyoum", "failed", "rss_xml_malformed")])
         self.assertIn("المصري اليوم", note)
         self.assertNotIn("Al Masry Al Youm native news RSS", note)
-        self.assertIn("أرسل الناشر خللًا في صيغة RSS", note)
+        self.assertIn("خلل في صيغة RSS من جهة الناشر", note)
         self.assertNotIn("rss_xml_malformed", note)
         self.assertEqual(note.count("."), 1)
 
@@ -77,7 +77,7 @@ class EmailCoverageNote(unittest.TestCase):
         note = scheduled_rasd.unavailable_source_sentence(
             CONFIG, [{"feed_id": "almasryalyoum", "status": "failed",
                       "failure_code": "rss_xml_malformed"}])
-        self.assertIn("أرسل الناشر خللًا في صيغة RSS", note)
+        self.assertIn("خلل في صيغة RSS من جهة الناشر", note)
         self.assertNotIn("تعذّر الوصول إليه", note)
 
     def test_an_http_5xx_reads_as_a_temporary_server_fault(self):
