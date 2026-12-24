@@ -525,6 +525,50 @@ UNAVAILABLE_REASON_AR = {
     "network_timeout": "انتهت مهلة الاتصال",
 }
 
+# Arabic display names for the sources that carry the ministry brief, so the
+# email never shows an internal English feed label to an Arabic reader.
+FEED_NAME_AR = {
+    "hapi": "حابي",
+    "almasryalyoum": "المصري اليوم",
+    "shorouk": "الشروق",
+    "alborsa": "البورصة",
+    "masrawy": "مصرواي",
+    "almessa": "المساء",
+    "elbalad": "صدى البلد",
+    "vetogate": "فيتو",
+    "dailynewsegypt": "ديلي نيوز إيجيبت",
+    "egyptindependent": "إيجيبت إندبندنت",
+    "egyptianstreets": "إيجيبتيان ستريتس",
+    "skynewsarabia": "سكاي نيوز عربية",
+    "inp_official": "معهد التخطيط القومي",
+    "alnaharegypt": "النهار",
+    "aawsat": "الشرق الأوسط",
+    "cnnarabic": "سي إن إن بالعربية",
+    "bbcarabic": "بي بي سي عربي",
+    "aljazeera_ar": "الجزيرة",
+    "khaleejtimes_business": "خليج تايمز",
+    "bbcworld": "بي بي سي",
+    "un_news": "أخبار الأمم المتحدة",
+    "amwalalghad": "أموال الغد",
+    "mit_tr": "إم آي تي تكنولوجي ريفيو",
+    "verge_ai": "ذا فيرج",
+    "techcrunch": "تك كرانش",
+}
+
+
+def _reason_ar(code: str) -> str:
+    """Plain Arabic for a failure code, never the machine code itself."""
+    if code in UNAVAILABLE_REASON_AR:
+        return UNAVAILABLE_REASON_AR[code]
+    if code.startswith("http_5") or code in ("network_timeout",
+                                             "connection_error"):
+        return "خلل مؤقت في خادم الناشر"
+    if code.startswith("http_4"):
+        return "رفض الناشر الوصول"
+    if code == "rss_original_item_future_date":
+        return "تاريخ النشر لدى الناشر غير متوافق"
+    return "تعذّر الوصول إليه"
+
 
 def unavailable_source_sentence(config: dict, source_records: list[dict]) -> str:
     """One plain sentence naming what could not be read, and why.
@@ -538,9 +582,11 @@ def unavailable_source_sentence(config: dict, source_records: list[dict]) -> str
     names = {feed.get("id"): feed.get("name") or feed.get("id")
              for feed in config.get("feeds", [])}
     first = failed[0]
-    label = names.get(first.get("feed_id")) or first.get("feed_id")
-    reason = UNAVAILABLE_REASON_AR.get(first.get("error_code") or "",
-                                       "تعذّر الوصول إليه")
+    feed_id = first.get("feed_id")
+    label = FEED_NAME_AR.get(feed_id) or names.get(feed_id) or feed_id
+    label = str(label).replace("Google News: ", "")
+    code = first.get("error_code") or first.get("failure_code") or ""
+    reason = _reason_ar(str(code))
     if len(failed) == 1:
         sentence = ("ملاحظة تغطية: تعذّر قراءة مصدر واحد في هذه الفترة وهو "
                     + str(label) + " لأن " + reason)
