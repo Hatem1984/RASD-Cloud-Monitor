@@ -36,14 +36,13 @@ def rss(feed, title="Ministry of Planning", stamp=WALL):
 
 class PublisherWallclockConfig(unittest.TestCase):
     def test_production_scope_declares_the_zone_instead_of_holding_the_feed(self):
-        self.assertEqual(len(CFG["feeds"]), 32)
+        self.assertEqual(len(CFG["feeds"]), 30)
         self.assertEqual(FEED["rss_wallclock_timezone"], "Africa/Cairo")
         self.assertNotIn("publication_date_conflict_hold", FEED)
         self.assertEqual([x["id"] for x in CFG["feeds"]
                           if x.get("publication_date_conflict_hold")], [])
         self.assertEqual([x["id"] for x in CFG["feeds"]
-                          if x.get("rss_wallclock_timezone")],
-                         ["vetogate", "fintechgate"])
+                          if x.get("rss_wallclock_timezone")], ["vetogate"])
 
 
 class WallclockConversion(unittest.TestCase):

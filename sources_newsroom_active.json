@@ -53,8 +53,6 @@
     ]
   },
   "interest_priority": {
-    "elghad": 2,
-    "fintechgate": 1,
     "inp_official": 0,
     "hapi": 1,
     "alborsa": 1,
@@ -376,19 +374,6 @@
       "url": "https://news.google.com/rss/search?q=%22%D9%88%D8%B2%D9%8A%D8%B1%D8%A9+%D8%A7%D9%84%D8%AA%D8%AE%D8%B7%D9%8A%D8%B7%22&hl=ar&gl=EG&ceid=EG%3Aar",
       "google_news": true,
       "allowed_article_hosts": []
-    },
-    {
-      "id": "elghad",
-      "name": "El Ghad native news RSS",
-      "url": "https://elghad.news/feed/",
-      "allowed_article_hosts": ["elghad.news", "www.elghad.news"]
-    },
-    {
-      "id": "fintechgate",
-      "name": "FintechGate native news RSS",
-      "url": "https://fintechgate.net/rss.aspx",
-      "allowed_article_hosts": ["fintechgate.net", "www.fintechgate.net"],
-      "rss_wallclock_timezone": "Africa/Cairo"
     }
   ],
   "max_feed_bytes": 1500000,
