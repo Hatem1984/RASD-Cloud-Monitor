@@ -42,9 +42,11 @@ class SafeNewsBacklog(unittest.TestCase):
             answer=worker.run_scheduled("interval",datetime(
                 2026,10,24,11,35,tzinfo=timezone.utc))
         self.assertEqual(len(captured),15)
-        # Freshness first: the newest 15 go, the two oldest wait.
+        # Freshness leads, but the tail of the queue is not starved: the two
+        # oldest articles take reserved slots, the two middle-aged ones wait.
         self.assertEqual([a["id"] for a in captured],
-                         [articles[i]["id"] for i in range(16, 1, -1)])
+                         [articles[i]["id"] for i in range(16, 3, -1)]
+                         + [articles[1]["id"], articles[0]["id"]])
         self.assertEqual(answer["waiting_approved_news"],2)
         self.assertEqual(answer["items"],15)
         self.assertTrue(answer["source_limited"])
