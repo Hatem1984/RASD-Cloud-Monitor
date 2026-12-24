@@ -98,6 +98,12 @@ class ThrottleRetry(unittest.TestCase):
         sleeper.assert_called_once_with(
             monitor.GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS)
 
+    def test_the_throttle_pause_is_long_enough_to_clear_a_throttle(self):
+        # The 23:00Z run on 23 Dec did not recover after 8s; the pause must be
+        # long enough to outlast a throttle and still bounded.
+        self.assertGreaterEqual(monitor.GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS, 15.0)
+        self.assertLessEqual(monitor.GOOGLE_NEWS_RATE_LIMIT_RETRY_SECONDS, 60.0)
+
     def test_native_publisher_503_keeps_the_short_retry(self):
         result, fetch, sleeper = self.run_inspect(
             NATIVE, [http_error(NATIVE["url"], 503),
