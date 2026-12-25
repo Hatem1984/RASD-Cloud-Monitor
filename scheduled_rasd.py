@@ -694,6 +694,52 @@ UNAVAILABLE_REASON_AR = {
     "rss_supplement_identity_conflict": "تعارض في هوية خبر المصدر الإضافي",
 }
 
+# The ministry section is appended by a separate module. When that append
+# fails, the press report is preserved and the body says so, but the reason
+# used to be swallowed by a bare except: a missing module looked exactly like
+# a failed capture. These name the reason in the body and in the log.
+OFFICIAL_HOLD_REASON_AR = {
+    "official_section_module_missing": "مكوّن قسم الوزارة غير متوفر في هذه النسخة",
+    "official_time_budget_hold": "انتهت مهلة التحقق من الموقع الرسمي",
+    "official_listing_changed_or_unavailable":
+        "صفحة أخبار الوزارة لم تكن ثابتة أثناء الفحص",
+    "official_no_verified_new_original_today":
+        "لم يثبت بيان رسمي بتاريخ اليوم في الصفحة الأولى",
+    "official_daily_word_integrity_hold": "تعذّر التحقق من صور القسم الرسمي",
+    "official_daily_word_size_hold": "حجم ملف القسم الرسمي خارج الحد المسموح",
+    "official_section_error": "خلل غير محدد أثناء التحقق من الموقع الرسمي",
+}
+
+
+def official_hold_reason(exc: BaseException) -> tuple[str, str]:
+    """Name why the ministry section was held, instead of swallowing it."""
+    if isinstance(exc, ImportError):
+        code = "official_section_module_missing"
+        return code, OFFICIAL_HOLD_REASON_AR[code]
+    detail = str(exc) or ""
+    for code in OFFICIAL_HOLD_REASON_AR:
+        if code != "official_section_error" and detail.startswith(code):
+            return code, OFFICIAL_HOLD_REASON_AR[code]
+    return "official_section_error", OFFICIAL_HOLD_REASON_AR["official_section_error"]
+
+
+def official_section_note(official_status: str, hold_note: str = "") -> str:
+    """Arabic sentence for the daily body naming the ministry section state."""
+    if official_status == "HOLD_BASE_REPORT_PRESERVED":
+        reason = f"السبب: {hold_note}؛ " if hold_note else ""
+        return ("تعذر استكمال القسم الرسمي للوزارة (HOLD)؛ " + reason +
+                "حُفظ التقرير الصحفي الأساسي دون حذف محتواه.\n")
+    if official_status == "VERIFIED_FIRST_PAGE":
+        return ("يتضمن المستند قسمًا مستقلًا للبيانات الرسمية الموثقة "
+                "من الصفحة الأولى المفحوصة لقائمة أخبار الوزارة.\n")
+    if official_status == "NO_VERIFIED_DATE_MATCH_FIRST_PAGE":
+        return ("لم يثبت تطابق تاريخ بيانات رسمية في الصفحة الأولى "
+                "المفحوصة؛ لا يثبت ذلك عدم نشر بيانات أخرى.\n")
+    if official_status == "HOLD":
+        return ("القسم الرسمي للوزارة معلق (HOLD)؛ "
+                "لم يكتمل التحقق، ولا تُحتسب بيانات غير موثقة.\n")
+    return ""
+
 # Arabic display names for the sources that carry the ministry brief, so the
 # email never shows an internal English feed label to an Arabic reader.
 FEED_NAME_AR = {
@@ -1766,14 +1812,18 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                     photo_hold = True
                 no_news = False
             official_status, official_count = "NOT_ENABLED", 0
+            official_hold_note = ""
             if (mode in ("rollup", "rollup_recovery")
                     and os.environ.get("RASD_DAILY_OFFICIAL_APPEND_ENABLED") == "true"):
                 from daily_official_section import append_official_daily
                 try:
                     doc, official_status, official_count = append_official_daily(
                         doc, output, target_day=date.fromisoformat(day))
-                except Exception:
+                except Exception as exc:
                     official_status, official_count = "HOLD_BASE_REPORT_PRESERVED", 0
+                    hold_code, official_hold_note = official_hold_reason(exc)
+                    print("RASD_DAILY_OFFICIAL_HOLD code=" + hold_code +
+                          " error=" + type(exc).__name__)
             date_only_status, date_only_rows = "NOT_ENABLED", []
             if (mode in ("rollup","rollup_recovery") and
                     config.get("daily_date_only_press_enabled") is True):
@@ -1814,22 +1864,8 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                     description = (
                         "التقرير الصحفي المجمع مرفق في ملف Word، وفق الأخبار "
                         "التي سبق قبول إرسالها.\n")
-                if official_status == "HOLD_BASE_REPORT_PRESERVED":
-                    description += (
-                        "تعذر استكمال القسم الرسمي للوزارة (HOLD)؛ "
-                        "حُفظ التقرير الصحفي الأساسي دون حذف محتواه.\n")
-                elif official_status == "VERIFIED_FIRST_PAGE":
-                    description += (
-                        "يتضمن المستند قسمًا مستقلًا للبيانات الرسمية الموثقة "
-                        "من الصفحة الأولى المفحوصة لقائمة أخبار الوزارة.\n")
-                elif official_status == "NO_VERIFIED_DATE_MATCH_FIRST_PAGE":
-                    description += (
-                        "لم يثبت تطابق تاريخ بيانات رسمية في الصفحة الأولى "
-                        "المفحوصة؛ لا يثبت ذلك عدم نشر بيانات أخرى.\n")
-                elif official_status == "HOLD":
-                    description += (
-                        "القسم الرسمي للوزارة معلق (HOLD)؛ "
-                        "لم يكتمل التحقق، ولا تُحتسب بيانات غير موثقة.\n")
+                description += official_section_note(
+                    official_status, official_hold_note)
                 mail_args["body_text"] = description
             if date_only_rows:
                 mail_args["subject"] += " [قسم أخبار إضافية]"

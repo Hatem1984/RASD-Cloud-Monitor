@@ -78,8 +78,10 @@ def append_official_daily(base: Path, output: Path, *, target_day: date, builder
             rows = []
             if str(exc) == "official_no_verified_new_original_today":
                 status = "NO_VERIFIED_DATE_MATCH_FIRST_PAGE"
-        except Exception:
+        except Exception as exc:
             rows = []
+            print("RASD_DAILY_OFFICIAL_SECTION_HOLD error=" + type(exc).__name__ +
+                  " detail=" + (str(exc) or "")[:120])
         def render(selected, section_status):
             doc = Document(base)
             # Only annotate the existing recognized ministry cover; never
