@@ -34,9 +34,11 @@ class SafeSourceFailureReasonsQA(unittest.TestCase):
         self.assertEqual(safe_source_failure_code(
             RuntimeError("feed_redirect_blocked")), "feed_redirect_blocked")
         self.assertEqual(safe_source_failure_code(
-            RuntimeError("token=SECRET https://private.invalid")), "other")
+            RuntimeError("token=SECRET https://private.invalid")),
+            "unexpected_client_error")
         self.assertEqual(safe_source_failure_code(
-            ValueError("http_403 secret=SECRET")), "other")
+            ValueError("http_403 secret=SECRET")),
+            "unexpected_client_error")
         self.assertNotIn("SECRET", str(SOURCE_FAILURE_CODES))
 
     def test_http_and_xml_failure_codes_are_bounded(self):
@@ -45,7 +47,7 @@ class SafeSourceFailureReasonsQA(unittest.TestCase):
         self.assertEqual(safe_source_failure_code(e), "http_403")
         self.assertEqual(safe_source_failure_code(
             HTTPError("https://secret.invalid/", 418, "secret", None, None)),
-            "other")
+            "http_unexpected_status")
         self.assertEqual(safe_source_failure_code(URLError("secret")),
                          "upstream_network_error")
         try:
