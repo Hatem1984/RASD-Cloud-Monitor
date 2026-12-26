@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import http.client
 import io
 import ssl
 import socket
@@ -92,25 +93,47 @@ SOURCE_FAILURE_CODES = frozenset({
     "http_301", "http_302", "http_303", "http_307", "http_308",
     "http_400", "http_401", "http_403", "http_404", "http_408",
     "http_429", "http_500", "http_502", "http_503", "http_504",
+    # A status outside the reviewed set is still a cause: name it rather than
+    # folding it into "other", which told the reader nothing.
+    "http_unexpected_status",
+    "tls_handshake_failed", "connection_reset", "incomplete_read",
+    "unexpected_client_error",
     "other",
 })
 
 
 def safe_source_failure_code(exc: Exception) -> str:
-    """A bounded diagnostic, never the network/publisher's arbitrary text."""
+    """A bounded diagnostic, never the network/publisher's arbitrary text.
+
+    Every branch names a cause. "other" stays in the code set only so an older
+    ledger row still validates; a live failure never lands there, because the
+    reader was being told "unclassified fault" for faults we can separate: an
+    unreviewed HTTP status, a TLS handshake, a connection cut mid-read.
+    """
     if isinstance(exc, HTTPError):
         code = f"http_{exc.code}"
-        return code if code in SOURCE_FAILURE_CODES else "other"
+        return code if code in SOURCE_FAILURE_CODES else "http_unexpected_status"
     if isinstance(exc, ET.ParseError):
         return "rss_xml_malformed"
     if isinstance(exc, TimeoutError):
         return "network_timeout"
-    if isinstance(exc, (URLError, ConnectionError)):
+    if isinstance(exc, (ssl.SSLError, ssl.CertificateError)):
+        return "tls_handshake_failed"
+    if isinstance(exc, http.client.IncompleteRead):
+        return "incomplete_read"
+    if isinstance(exc, URLError):
+        if isinstance(exc.reason, (ssl.SSLError, ssl.CertificateError)):
+            return "tls_handshake_failed"
+        return "upstream_network_error"
+    if isinstance(exc, (ConnectionResetError, ConnectionAbortedError,
+                        http.client.RemoteDisconnected)):
+        return "connection_reset"
+    if isinstance(exc, ConnectionError):
         return "upstream_network_error"
     if type(exc) in (ValueError, RuntimeError):
         code = str(exc)
-        return code if code in SOURCE_FAILURE_CODES else "other"
-    return "other"
+        return code if code in SOURCE_FAILURE_CODES else "unexpected_client_error"
+    return "unexpected_client_error"
 
 
 class RejectRedirect(HTTPRedirectHandler):
@@ -723,7 +746,13 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                 if isinstance(exc, URLError) and isinstance(exc.reason, ssl.SSLError):
                     transient = False
                 if isinstance(exc, HTTPError):
-                    transient = exc.code in {500, 502, 503, 504}
+                    # Edge/gateway faults deserve the same single retry as a
+                    # 500: Cloudflare answers 520-526 when its edge cannot
+                    # complete the origin request, and a second attempt
+                    # usually clears it.
+                    transient = exc.code in {500, 502, 503, 504,
+                                             520, 521, 522, 523, 524, 525,
+                                             526, 530}
                     if exc.code == 429 and feed.get("google_news") is True:
                         transient = True
                 if not transient or attempt == 1:
@@ -769,9 +798,10 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
             # html=1 means the response was an HTML page, not a feed: the
             # difference between "the publisher was down" and "the feed is
             # broken". Only a flag, never the body.
-            print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s html=%d"
+            print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s html=%d error=%s"
                   % (record["feed_id"], record.get("error_code") or "other",
-                     1 if record.get("xml_input_looked_like_html") else 0),
+                     1 if record.get("xml_input_looked_like_html") else 0,
+                     record.get("error") or "-"),
                   flush=True)
         sources.append(record)
     if require_complete_items:
