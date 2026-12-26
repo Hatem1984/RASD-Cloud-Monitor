@@ -730,6 +730,18 @@ def official_hold_reason(exc: BaseException) -> tuple[str, str]:
     return "official_section_error", OFFICIAL_HOLD_REASON_AR["official_section_error"]
 
 
+def official_note_required(status_notice, official_status: str) -> bool:
+    """The ministry note belongs to every state of that section, not only HOLD.
+
+    On 26 December the daily carried the restored section and six press items,
+    and the body said nothing about it, because the note sat inside a condition
+    that only held when there was a status notice or a held section.
+    """
+    return bool(status_notice) or official_status in (
+        "HOLD_BASE_REPORT_PRESERVED", "VERIFIED_FIRST_PAGE",
+        "NO_VERIFIED_DATE_MATCH_FIRST_PAGE", "HOLD")
+
+
 def official_section_note(official_status: str, hold_note: str = "") -> str:
     """Arabic sentence for the daily body naming the ministry section state."""
     if official_status == "HOLD_BASE_REPORT_PRESERVED":
@@ -1866,7 +1878,10 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 "sender": sender, "recipient": recipient, "password": password,
                 "subject": title, "key": rollup_key,
             }
-            if status_notice or official_status == "HOLD_BASE_REPORT_PRESERVED":
+            # The ministry note belongs to every state of that section, not
+            # only to the held one: a day with news and a verified section used
+            # to send a body that never mentioned the section at all.
+            if official_note_required(status_notice, official_status):
                 if description is None:
                     description = (
                         "التقرير الصحفي المجمع مرفق في ملف Word، وفق الأخبار "
