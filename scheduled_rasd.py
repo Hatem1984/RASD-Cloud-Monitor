@@ -678,7 +678,14 @@ UNAVAILABLE_REASON_AR = {
     "rss_gzip_decode_failed": "تعذّر فك ضغط خلاصة الأخبار",
     "not_rss": "الصفحة ليست خلاصة أخبار",
     "DTD_or_entity_forbidden": "خلاصة الأخبار تحتوي بناءً غير مسموح",
+    # Never reached by a live fetch now: the fetcher names its own faults.
+    # Kept so an older ledger row still renders a sentence.
     "other": "خلل غير محدد في المصدر",
+    "http_unexpected_status": "ردّ الموقع بحالة غير متوقعة",
+    "tls_handshake_failed": "تعذّر إقامة اتصال آمن مع الموقع",
+    "connection_reset": "قطع الموقع الاتصال قبل اكتمال القراءة",
+    "incomplete_read": "لم يكتمل وصول الخلاصة من الموقع",
+    "unexpected_client_error": "خلل غير معتاد أثناء قراءة الخلاصة",
     # The verification holds. These are the codes the fetcher raises when it
     # cannot prove an item, and each one is a different fault for the reader.
     "alborsa_listing_coverage_hold": "لم يُثبت تطابق قائمة أخبار البورصة",
