@@ -51,13 +51,79 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Restore publisher dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/ms-playwright
+          key: rasd-deps-${{ runner.os }}-py311-${{ hashFiles('requirements-test.txt') }}
+          restore-keys: |
+            rasd-deps-${{ runner.os }}-py311-
       - name: Install original publisher source capture
+        id: deps
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: bash
         run: |
-          python -m pip install -r requirements-test.txt 'playwright>=1.50,<2'
-          python -m playwright install --only-shell chromium
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          set -euo pipefail
+          # 2026-12-27: this step stalled for 21.9 minutes on run 52035066926
+          # (0.4-0.5 minutes on every other run that week) with no cache, no
+          # network timeout and no retry, so the interval step was cancelled at
+          # the 24-minute job wall having run for only 2.3 minutes. Cached,
+          # bounded and self-naming now: a slow mirror fails fast instead of
+          # eating the whole job, and each sub-step prints its own duration.
+          timed() {
+            local label="$1"; shift
+            local started; started=$(date +%s)
+            "$@"
+            echo "RASD_INSTALL_STEP ${label} $(( $(date +%s) - started ))s"
+          }
+          timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
+          timed chromium python -m playwright install --only-shell chromium
+          timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=120 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+      - name: Retry publisher dependency install once
+        id: deps_retry
+        if: steps.deps.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 2026-12-27: this step stalled for 21.9 minutes on run 52035066926
+          # (0.4-0.5 minutes on every other run that week) with no cache, no
+          # network timeout and no retry, so the interval step was cancelled at
+          # the 24-minute job wall having run for only 2.3 minutes. Cached,
+          # bounded and self-naming now: a slow mirror fails fast instead of
+          # eating the whole job, and each sub-step prints its own duration.
+          timed() {
+            local label="$1"; shift
+            local started; started=$(date +%s)
+            "$@"
+            echo "RASD_INSTALL_STEP ${label} $(( $(date +%s) - started ))s"
+          }
+          timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
+          timed chromium python -m playwright install --only-shell chromium
+          timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=120 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+      - name: Assert publisher dependencies
+        if: steps.deps.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.deps_retry.outcome }}" != "success" ]; then
+            echo 'RASD_INSTALL_FAILED phase=dependencies attempts=2'
+            {
+              echo '### RASD failure: dependency install (2 attempts of 6 minutes)'
+              echo '```'
+              echo 'RASD_INSTALL_FAILED phase=dependencies attempts=2'
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - name: Run protected original-publisher newsroom interval
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
@@ -119,13 +185,79 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Restore publisher dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/ms-playwright
+          key: rasd-deps-${{ runner.os }}-py311-${{ hashFiles('requirements-test.txt') }}
+          restore-keys: |
+            rasd-deps-${{ runner.os }}-py311-
       - name: Install original publisher report dependencies
+        id: deps
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: bash
         run: |
-          python -m pip install -r requirements-test.txt 'playwright>=1.50,<2'
-          python -m playwright install --only-shell chromium
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          set -euo pipefail
+          # 2026-12-27: this step stalled for 21.9 minutes on run 52035066926
+          # (0.4-0.5 minutes on every other run that week) with no cache, no
+          # network timeout and no retry, so the interval step was cancelled at
+          # the 24-minute job wall having run for only 2.3 minutes. Cached,
+          # bounded and self-naming now: a slow mirror fails fast instead of
+          # eating the whole job, and each sub-step prints its own duration.
+          timed() {
+            local label="$1"; shift
+            local started; started=$(date +%s)
+            "$@"
+            echo "RASD_INSTALL_STEP ${label} $(( $(date +%s) - started ))s"
+          }
+          timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
+          timed chromium python -m playwright install --only-shell chromium
+          timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=120 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+      - name: Retry publisher dependency install once
+        id: deps_retry
+        if: steps.deps.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 2026-12-27: this step stalled for 21.9 minutes on run 52035066926
+          # (0.4-0.5 minutes on every other run that week) with no cache, no
+          # network timeout and no retry, so the interval step was cancelled at
+          # the 24-minute job wall having run for only 2.3 minutes. Cached,
+          # bounded and self-naming now: a slow mirror fails fast instead of
+          # eating the whole job, and each sub-step prints its own duration.
+          timed() {
+            local label="$1"; shift
+            local started; started=$(date +%s)
+            "$@"
+            echo "RASD_INSTALL_STEP ${label} $(( $(date +%s) - started ))s"
+          }
+          timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
+          timed chromium python -m playwright install --only-shell chromium
+          timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=120 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+      - name: Assert publisher dependencies
+        if: steps.deps.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.deps_retry.outcome }}" != "success" ]; then
+            echo 'RASD_INSTALL_FAILED phase=dependencies attempts=2'
+            {
+              echo '### RASD failure: dependency install (2 attempts of 6 minutes)'
+              echo '```'
+              echo 'RASD_INSTALL_FAILED phase=dependencies attempts=2'
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - name: Consolidate previously accepted original Word once (CAS)
+        timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
