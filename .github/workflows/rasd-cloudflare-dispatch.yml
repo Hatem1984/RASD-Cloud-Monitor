@@ -149,9 +149,25 @@ jobs:
           run_phase interval python scheduled_rasd.py --mode interval || interval_exit=$?
           rollup_exit=0
           run_phase rollup_recovery python scheduled_rasd.py --mode rollup_recovery || rollup_exit=$?
-          if [ "$interval_exit" -ne 0 ] || [ "$rollup_exit" -ne 0 ]; then
+          # 2026-12-27: the interval phase has already finished for this hour,
+          # so a recovery-phase exception cannot cost the hour its report. It is
+          # recorded by name and the run stays green; the next hourly dispatch
+          # retries the recovery, and the 22:30 Cairo daily watchdog covers the
+          # daily slot independently. A failing interval phase still fails the
+          # run, because that is the phase that delivers.
+          if [ "$interval_exit" -ne 0 ]; then
             echo 'RASD_CLOUDFLARE_INTERVAL_OR_ROLLUP_HOLD'
             exit 1
+          fi
+          if [ "$rollup_exit" -ne 0 ]; then
+            echo "RASD_ROLLUP_RECOVERY_DEGRADED exit=${rollup_exit}"
+            {
+              echo "### RASD degraded: rollup_recovery (exit ${rollup_exit})"
+              echo '```'
+              echo "RASD_ROLLUP_RECOVERY_DEGRADED exit=${rollup_exit}"
+              echo 'interval phase completed for this hour; the hour is not lost.'
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
   protected-cloudflare-cairo-daily:
