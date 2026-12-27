@@ -1136,6 +1136,14 @@ def news_for_rollup(state: dict, day: str, config: dict,
     previous = datetime.combine(cutoff.date() - timedelta(days=1),
                                 time(22, 0), tzinfo=CAIRO)
     news = []
+    # The daily consolidator checks each SENT Word's images against the stories
+    # it is handed, so a day must never receive part of a Word: half a Word
+    # fails the image count and holds the whole bulletin. Items normally share
+    # one accepted_at (the send instant), which makes a split impossible; these
+    # two maps make that contract explicit and keep a Word whole if a future
+    # change ever lets one straddle the 22:00 boundary.
+    inside_word_items = {}
+    outside_word_entries = {}
     for key, entry in state["entries"].items():
         if entry.get("kind") != "interval_item" or entry.get("status") != "smtp_accepted":
             continue
@@ -1149,13 +1157,31 @@ def news_for_rollup(state: dict, day: str, config: dict,
         if accepted.tzinfo is None or accepted.utcoffset() is None:
             raise RuntimeError("private_accepted_timezone_missing")
         accepted = accepted.astimezone(CAIRO)
+        word = entry.get("message_id") or key
         if not previous <= accepted < cutoff:
+            outside_word_entries.setdefault(word, []).append((key, entry))
             continue
         item = entry.get("news")
         if not isinstance(item, dict) or item.get("id") != key:
             raise RuntimeError("private_sent_news_corrupted")
         validate_story(item, config)
         news.append(item)
+        inside_word_items.setdefault(word, set()).add(key)
+    for word, rows in outside_word_entries.items():
+        if word not in inside_word_items:
+            continue
+        # A Word straddles the boundary: take it whole rather than hand the
+        # consolidator a subset of its images.
+        added = 0
+        for key, entry in rows:
+            item = entry.get("news")
+            if not isinstance(item, dict) or item.get("id") != key:
+                raise RuntimeError("private_sent_news_corrupted")
+            validate_story(item, config)
+            news.append(item)
+            added += 1
+        print("RASD_WORD_STRADDLES_WINDOW message_id=%s included=%d"
+              % (word, added + len(inside_word_items[word])), flush=True)
     if len(news) > MAX_ROLLUP and not allow_overflow:
         raise RuntimeError("rollup_exceeds_60_verified_items_manual_review")
     # All original items from each SENT Word must remain intact for Gmail
