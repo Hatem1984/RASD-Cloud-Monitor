@@ -67,6 +67,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # 2026-12-28: run 52271378866 lost the 12:00 Cairo hour. The first
+          # attempt hung on apt-get and the 6-minute step timeout killed the
+          # wrapper but not its root apt-get child, which kept the dpkg lock;
+          # the retry then waited out the lock timeout and failed too. Clear a
+          # leftover lock before installing so the retry starts clean.
+          sudo killall -9 apt-get apt dpkg 2>/dev/null || true
+          sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock \
+                     /var/cache/apt/archives/lock 2>/dev/null || true
+          sudo dpkg --configure -a >/dev/null 2>&1 || true
           # 2026-12-27: this step stalled for 21.9 minutes on run 52035066926
           # (0.4-0.5 minutes on every other run that week) with no cache, no
           # network timeout and no retry, so the interval step was cancelled at
@@ -82,7 +91,7 @@ jobs:
           timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
           timed chromium python -m playwright install --only-shell chromium
           timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
-          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=120 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
       - name: Retry publisher dependency install once
         id: deps_retry
         if: steps.deps.outcome == 'failure'
@@ -91,6 +100,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # 2026-12-28: run 52271378866 lost the 12:00 Cairo hour. The first
+          # attempt hung on apt-get and the 6-minute step timeout killed the
+          # wrapper but not its root apt-get child, which kept the dpkg lock;
+          # the retry then waited out the lock timeout and failed too. Clear a
+          # leftover lock before installing so the retry starts clean.
+          sudo killall -9 apt-get apt dpkg 2>/dev/null || true
+          sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock \
+                     /var/cache/apt/archives/lock 2>/dev/null || true
+          sudo dpkg --configure -a >/dev/null 2>&1 || true
           # 2026-12-27: this step stalled for 21.9 minutes on run 52035066926
           # (0.4-0.5 minutes on every other run that week) with no cache, no
           # network timeout and no retry, so the interval step was cancelled at
@@ -106,7 +124,7 @@ jobs:
           timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
           timed chromium python -m playwright install --only-shell chromium
           timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
-          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=120 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
       - name: Assert publisher dependencies
         if: steps.deps.outcome == 'failure'
         shell: bash
@@ -217,6 +235,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # 2026-12-28: run 52271378866 lost the 12:00 Cairo hour. The first
+          # attempt hung on apt-get and the 6-minute step timeout killed the
+          # wrapper but not its root apt-get child, which kept the dpkg lock;
+          # the retry then waited out the lock timeout and failed too. Clear a
+          # leftover lock before installing so the retry starts clean.
+          sudo killall -9 apt-get apt dpkg 2>/dev/null || true
+          sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock \
+                     /var/cache/apt/archives/lock 2>/dev/null || true
+          sudo dpkg --configure -a >/dev/null 2>&1 || true
           # 2026-12-27: this step stalled for 21.9 minutes on run 52035066926
           # (0.4-0.5 minutes on every other run that week) with no cache, no
           # network timeout and no retry, so the interval step was cancelled at
@@ -232,7 +259,7 @@ jobs:
           timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
           timed chromium python -m playwright install --only-shell chromium
           timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
-          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=120 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
       - name: Retry publisher dependency install once
         id: deps_retry
         if: steps.deps.outcome == 'failure'
@@ -241,6 +268,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # 2026-12-28: run 52271378866 lost the 12:00 Cairo hour. The first
+          # attempt hung on apt-get and the 6-minute step timeout killed the
+          # wrapper but not its root apt-get child, which kept the dpkg lock;
+          # the retry then waited out the lock timeout and failed too. Clear a
+          # leftover lock before installing so the retry starts clean.
+          sudo killall -9 apt-get apt dpkg 2>/dev/null || true
+          sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock \
+                     /var/cache/apt/archives/lock 2>/dev/null || true
+          sudo dpkg --configure -a >/dev/null 2>&1 || true
           # 2026-12-27: this step stalled for 21.9 minutes on run 52035066926
           # (0.4-0.5 minutes on every other run that week) with no cache, no
           # network timeout and no retry, so the interval step was cancelled at
@@ -256,7 +292,7 @@ jobs:
           timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
           timed chromium python -m playwright install --only-shell chromium
           timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
-          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=120 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
       - name: Assert publisher dependencies
         if: steps.deps.outcome == 'failure'
         shell: bash
