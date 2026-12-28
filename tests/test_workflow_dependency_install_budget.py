@@ -127,6 +127,37 @@ class DependencyInstallBudgetTests(unittest.TestCase):
                 self.assertIn("GITHUB_STEP_SUMMARY", step)
                 self.assertIn("exit 1", step)
 
+    def test_a_stale_apt_lock_is_cleared_before_installing(self):
+        """A killed attempt leaves a root apt-get holding the dpkg lock.
+
+        Run 52271378866 lost the 12:00 Cairo hour this way: the first attempt
+        timed out with its apt-get still running, the retry waited out the lock
+        timeout and failed, and the interval never ran. Each attempt must clear
+        a leftover lock before it installs.
+        """
+        for job in JOBS:
+            with self.subTest(job=job):
+                bodies = [s for s in steps(self.source, job)
+                          if (field(s, "name") or "").startswith(("Install ", "Retry "))]
+                self.assertEqual(len(bodies), 2)
+                for body in bodies:
+                    lines = body.splitlines()
+                    install_at = next(i for i, line in enumerate(lines)
+                                      if "apt-get" in line and " install " in line)
+                    cleanup = "\n".join(lines[:install_at])
+                    self.assertIn("killall -9 apt-get", cleanup)
+                    self.assertIn("/var/lib/dpkg/lock-frontend", cleanup)
+                    self.assertIn("dpkg --configure -a", cleanup)
+
+    def test_the_dpkg_lock_wait_is_short(self):
+        for job in JOBS:
+            with self.subTest(job=job):
+                bodies = "\n".join(s for s in steps(self.source, job)
+                                   if (field(s, "name") or "").startswith(("Install ", "Retry ")))
+                for value in re.findall(r"DPkg::Lock::Timeout=(\d+)", bodies):
+                    self.assertLessEqual(int(value), 60,
+                                         "a stuck lock must fail fast, not eat the step")
+
 
 if __name__ == "__main__":
     unittest.main()
