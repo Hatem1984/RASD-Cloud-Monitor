@@ -57,6 +57,7 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.cache/ms-playwright
+            ~/.rasd-apt-debs
           key: rasd-deps-${{ runner.os }}-py311-${{ hashFiles('requirements-test.txt') }}
           restore-keys: |
             rasd-deps-${{ runner.os }}-py311-
@@ -91,7 +92,16 @@ jobs:
           timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
           timed chromium python -m playwright install --only-shell chromium
           timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+          # libreoffice-writer and its dependencies are about 300 MB every hour
+          # on a fresh runner. Seed the apt archive from the cached packages so
+          # a normal hour installs from disk. A miss is harmless by design: apt
+          # still fetches whatever is missing or stale, only slower, and no
+          # download-only flag is used that could turn a miss into a failure.
+          sudo mkdir -p /var/cache/apt/archives
+          sudo cp -n ~/.rasd-apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
           timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          mkdir -p ~/.rasd-apt-debs
+          cp -n /var/cache/apt/archives/*.deb ~/.rasd-apt-debs/ 2>/dev/null || true
       - name: Retry publisher dependency install once
         id: deps_retry
         if: steps.deps.outcome == 'failure'
@@ -124,7 +134,16 @@ jobs:
           timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
           timed chromium python -m playwright install --only-shell chromium
           timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+          # libreoffice-writer and its dependencies are about 300 MB every hour
+          # on a fresh runner. Seed the apt archive from the cached packages so
+          # a normal hour installs from disk. A miss is harmless by design: apt
+          # still fetches whatever is missing or stale, only slower, and no
+          # download-only flag is used that could turn a miss into a failure.
+          sudo mkdir -p /var/cache/apt/archives
+          sudo cp -n ~/.rasd-apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
           timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          mkdir -p ~/.rasd-apt-debs
+          cp -n /var/cache/apt/archives/*.deb ~/.rasd-apt-debs/ 2>/dev/null || true
       - name: Assert publisher dependencies
         if: steps.deps.outcome == 'failure'
         shell: bash
@@ -225,6 +244,7 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.cache/ms-playwright
+            ~/.rasd-apt-debs
           key: rasd-deps-${{ runner.os }}-py311-${{ hashFiles('requirements-test.txt') }}
           restore-keys: |
             rasd-deps-${{ runner.os }}-py311-
@@ -259,7 +279,16 @@ jobs:
           timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
           timed chromium python -m playwright install --only-shell chromium
           timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+          # libreoffice-writer and its dependencies are about 300 MB every hour
+          # on a fresh runner. Seed the apt archive from the cached packages so
+          # a normal hour installs from disk. A miss is harmless by design: apt
+          # still fetches whatever is missing or stale, only slower, and no
+          # download-only flag is used that could turn a miss into a failure.
+          sudo mkdir -p /var/cache/apt/archives
+          sudo cp -n ~/.rasd-apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
           timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          mkdir -p ~/.rasd-apt-debs
+          cp -n /var/cache/apt/archives/*.deb ~/.rasd-apt-debs/ 2>/dev/null || true
       - name: Retry publisher dependency install once
         id: deps_retry
         if: steps.deps.outcome == 'failure'
@@ -292,7 +321,16 @@ jobs:
           timed pip python -m pip install --disable-pip-version-check --timeout 20 --retries 3 -r requirements-test.txt 'playwright>=1.50,<2'
           timed chromium python -m playwright install --only-shell chromium
           timed apt_update sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+          # libreoffice-writer and its dependencies are about 300 MB every hour
+          # on a fresh runner. Seed the apt archive from the cached packages so
+          # a normal hour installs from disk. A miss is harmless by design: apt
+          # still fetches whatever is missing or stale, only slower, and no
+          # download-only flag is used that could turn a miss into a failure.
+          sudo mkdir -p /var/cache/apt/archives
+          sudo cp -n ~/.rasd-apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
           timed apt_install sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60 libreoffice-writer poppler-utils fonts-dejavu-core fonts-noto-core
+          mkdir -p ~/.rasd-apt-debs
+          cp -n /var/cache/apt/archives/*.deb ~/.rasd-apt-debs/ 2>/dev/null || true
       - name: Assert publisher dependencies
         if: steps.deps.outcome == 'failure'
         shell: bash

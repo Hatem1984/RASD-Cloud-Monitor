@@ -158,6 +158,34 @@ class DependencyInstallBudgetTests(unittest.TestCase):
                     self.assertLessEqual(int(value), 60,
                                          "a stuck lock must fail fast, not eat the step")
 
+    def test_the_apt_packages_are_cached_and_seeded_before_install(self):
+        """libreoffice is ~300 MB every hour on a fresh runner.
+
+        The cache must feed the apt archive before the install, and a miss must
+        stay harmless: the install keeps the ordinary download path.
+        """
+        for job in JOBS:
+            with self.subTest(job=job):
+                job_steps = steps(self.source, job)
+                cache = [s for s in job_steps if field(s, "uses") == "actions/cache@v4"]
+                self.assertEqual(len(cache), 1)
+                self.assertIn("~/.rasd-apt-debs", cache[0])
+                bodies = [s for s in job_steps
+                          if (field(s, "name") or "").startswith(("Install ", "Retry "))]
+                self.assertEqual(len(bodies), 2)
+                for body in bodies:
+                    lines = body.splitlines()
+                    install_at = next(i for i, line in enumerate(lines)
+                                      if "apt-get" in line and " install " in line)
+                    before = "\n".join(lines[:install_at])
+                    after = "\n".join(lines[install_at:])
+                    self.assertIn("cp -n ~/.rasd-apt-debs/*.deb /var/cache/apt/archives/", before)
+                    self.assertIn("cp -n /var/cache/apt/archives/*.deb ~/.rasd-apt-debs/", after)
+                    install_line = lines[install_at]
+                    self.assertNotIn("--no-download", install_line)
+                    self.assertNotIn("--no-downloads", install_line)
+                    self.assertNotIn("--offline", install_line)
+
 
 if __name__ == "__main__":
     unittest.main()
