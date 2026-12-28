@@ -81,9 +81,9 @@ class DependencyInstallBudgetTests(unittest.TestCase):
         for job in JOBS:
             with self.subTest(job=job):
                 job_steps = steps(self.source, job)
-                cache = [s for s in job_steps if field(s, "uses") == "actions/cache@v4"]
+                cache = [s for s in job_steps
+                         if field(s, "uses") == "actions/cache@v4" and "~/.cache/pip" in s]
                 self.assertEqual(len(cache), 1)
-                self.assertIn("~/.cache/pip", cache[0])
                 self.assertIn("~/.cache/ms-playwright", cache[0])
                 self.assertIn("requirements-test.txt", cache[0])
                 names = [field(s, "name") or field(s, "uses") for s in job_steps]
@@ -167,9 +167,17 @@ class DependencyInstallBudgetTests(unittest.TestCase):
         for job in JOBS:
             with self.subTest(job=job):
                 job_steps = steps(self.source, job)
-                cache = [s for s in job_steps if field(s, "uses") == "actions/cache@v4"]
-                self.assertEqual(len(cache), 1)
-                self.assertIn("~/.rasd-apt-debs", cache[0])
+                caches = [s for s in job_steps if field(s, "uses") == "actions/cache@v4"]
+                self.assertEqual(len(caches), 2, "deps cache and apt cache are separate")
+                apt_cache = [c for c in caches if "~/.rasd-apt-debs" in c]
+                self.assertEqual(len(apt_cache), 1)
+                # a fixed key would hit forever and never save the debs
+                self.assertIn("github.run_id", apt_cache[0])
+                self.assertIn("restore-keys", apt_cache[0])
+                deps_cache = [c for c in caches if "~/.cache/pip" in c]
+                self.assertEqual(len(deps_cache), 1)
+                self.assertNotIn("~/.rasd-apt-debs", deps_cache[0])
+                cache = apt_cache
                 bodies = [s for s in job_steps
                           if (field(s, "name") or "").startswith(("Install ", "Retry "))]
                 self.assertEqual(len(bodies), 2)

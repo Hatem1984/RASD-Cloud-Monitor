@@ -57,10 +57,19 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.cache/ms-playwright
-            ~/.rasd-apt-debs
           key: rasd-deps-${{ runner.os }}-py311-${{ hashFiles('requirements-test.txt') }}
           restore-keys: |
             rasd-deps-${{ runner.os }}-py311-
+      - name: Restore apt package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.rasd-apt-debs
+          # A fixed key would hit forever and never save, so the debs would
+          # never be stored. A per-run key plus restore-keys keeps one rolling
+          # entry that each hour refreshes.
+          key: rasd-apt-${{ runner.os }}-${{ hashFiles('requirements-test.txt') }}-${{ github.run_id }}
+          restore-keys: |
+            rasd-apt-${{ runner.os }}-${{ hashFiles('requirements-test.txt') }}-
       - name: Install original publisher source capture
         id: deps
         continue-on-error: true
@@ -244,10 +253,16 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.cache/ms-playwright
-            ~/.rasd-apt-debs
           key: rasd-deps-${{ runner.os }}-py311-${{ hashFiles('requirements-test.txt') }}
           restore-keys: |
             rasd-deps-${{ runner.os }}-py311-
+      - name: Restore apt package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.rasd-apt-debs
+          key: rasd-apt-${{ runner.os }}-${{ hashFiles('requirements-test.txt') }}-${{ github.run_id }}
+          restore-keys: |
+            rasd-apt-${{ runner.os }}-${{ hashFiles('requirements-test.txt') }}-
       - name: Install original publisher report dependencies
         id: deps
         continue-on-error: true
