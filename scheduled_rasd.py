@@ -645,12 +645,23 @@ def prepare_word(items: list[dict], config: dict, output: Path,
 
 
 
+def coverage_degraded_count(source_records: list[dict]) -> int:
+    """Count the failures that are real holes in coverage.
+
+    A reviewed dead source is reported in the source note and is not a hole.
+    Every other failure is: a publisher-side fault that repeats hour after
+    hour is a loss of coverage, so it keeps the partial label until it clears.
+    """
+    return sum(1 for row in source_records
+               if row["status"] != "ok"
+               and not confirmed_dead(row["feed_id"]))
+
+
 def coverage_degraded(rejected: int, pending_approved_news: int,
                       source_records: list[dict]) -> bool:
     """A reviewed dead origin is reported, but it is not missing coverage."""
-    return bool(rejected or pending_approved_news or any(
-        row["status"] != "ok" and not confirmed_dead(row["feed_id"])
-        for row in source_records))
+    return bool(rejected or pending_approved_news
+                or coverage_degraded_count(source_records))
 
 
 INTERVAL_BODY_INTRO = ("تقرير رصد للمتابعة والتحليل. المرفق Word يحوي لقطات شاشة"
@@ -839,6 +850,33 @@ def unavailable_source_sentence(config: dict, source_records: list[dict]) -> str
     return sentence + ".\n"
 
 
+def coverage_short_clause(config: dict, source_records: list[dict]) -> str:
+    """One short clause naming which source is short and why.
+
+    Replaces the old general hold line ("N RSS sources were unavailable"), so
+    the reader learns the source and the cause without opening anything else.
+    """
+    failed = [row for row in source_records if row.get("status") != "ok"]
+    if not failed:
+        return ""
+    names = {feed.get("id"): feed.get("name") or feed.get("id")
+             for feed in config.get("feeds", [])}
+    first = failed[0]
+    feed_id = first.get("feed_id")
+    label = str(FEED_NAME_AR.get(feed_id) or names.get(feed_id) or feed_id)
+    label = label.replace("Google News: ", "")
+    code = str(first.get("error_code") or first.get("failure_code") or "")
+    if first.get("html_instead_of_feed"):
+        reason = "أعاد الموقع صفحة غير صالحة بدلًا من خلاصة الأخبار"
+    else:
+        reason = _reason_ar(code)
+    if len(failed) == 1:
+        return (" التغطية جزئية: تعذّر قراءة " + label
+                + "، والسبب: " + reason + ".")
+    return (" التغطية جزئية: تعذّر قراءة " + str(len(failed))
+            + " مصادر، أولها " + label + "، والسبب: " + reason + ".")
+
+
 def dead_source_note(source_records: list[dict]) -> str:
     """One plain sentence for the report body; never part of the subject."""
     dead = [row["feed_id"] for row in source_records
@@ -954,13 +992,17 @@ def prepare_source_limited_verified_word(items: list[dict], config: dict,
             " ملاحظة توثيق: المصدر التالي أرسل رموز HTML غير معرّفة في XML"
             " فحُوّلت الرموز المسماة إلى مقابلها الرقمي دون أي تغيير في النص: "
             + "، ".join(normalised) + ".")
+    named = [row for row in source_records
+             if row["status"] != "ok" and not confirmed_dead(row["feed_id"])]
     if degraded:
-        limitations += (
-            f" تغطية جزئية معلنة: {rejected} روابط مطابقة تعذر إثبات صورها؛"
-            f" {sum(s['status'] != 'ok' for s in source_records)}"
-            " مصادر RSS لم تكن متاحة. الروابط المعلقة لم تُحسب"
-            " كأخبار مُسلّمة ويمكن فحصها لاحقًا."
-        )
+        if rejected:
+            limitations += (
+                f" تغطية جزئية معلنة: {rejected} روابط مطابقة تعذر إثبات"
+                " صورها ولم تُحسب كأخبار مُسلّمة، ويمكن فحصها لاحقًا.")
+        if named:
+            # Name the missing source and the reason in one clause instead of
+            # a general "some feeds were unavailable" line.
+            limitations += coverage_short_clause(config, named)
     if pending_approved_news:
         limitations += (
             f" {pending_approved_news} أخبار جديدة معتمدة من RSS تنتظر فحص"
@@ -1342,7 +1384,7 @@ def smart_interval_no_mail(*, config: dict, health: list[dict],
         entry["feed_id"]: entry.get("failure_code", "other")
         for entry in health if entry["status"] == "failed"
     }
-    degraded = len(failed_ids)
+    degraded = coverage_degraded_count(health)
     pending = held_articles + waiting_articles
     result = {
         "status": ("EVIDENCE_HOLD" if pending else
@@ -1410,7 +1452,10 @@ def send_empty_interval_status(*, ledger: PrivateGitHubLedger,
                             "smtp_accepted": False}
             except ValueError:
                 raise RuntimeError("private_accepted_timestamp_invalid") from None
-    degraded = sum(row["status"] != "ok" for row in health)
+    degraded = coverage_degraded_count(health)
+    named_failures = [row for row in health
+                      if row["status"] != "ok"
+                      and not confirmed_dead(row["feed_id"])]
     source_rows = []
     for row in health:
         count = row.get("verified_links", 0)
@@ -1449,8 +1494,8 @@ def send_empty_interval_status(*, ledger: PrivateGitHubLedger,
             " عدّاد روابط RSS يعبّر عن عناصر التغذيات المقروءة فعلًا"
             " في هذه الدورة، وليس عدد الأخبار المتعلقة بالوزارة أو"
             " دليلًا على اكتمال سوق الأخبار."
-            + (f" تعذّر فحص {degraded} مصادر أصلية؛ التغطية جزئية وليست"
-               " شهادة خلو المصادر من الأخبار." if degraded else "")
+            + (coverage_short_clause(config, named_failures)
+               if degraded else "")
         ),
     }
     doc = output / "RASD-Half-Hour-No-New-Verified-News-Status.docx"
