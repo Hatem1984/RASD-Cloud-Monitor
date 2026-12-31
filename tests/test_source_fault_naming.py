@@ -68,6 +68,36 @@ class NamedCoverageClauseTests(unittest.TestCase):
         self.assertIn("قطع الموقع الاتصال", clause)
 
 
+class SearchFeedWordingTests(unittest.TestCase):
+    """A Google News entry is a saved search, not a publisher."""
+
+    def _config(self):
+        config = _config()
+        config["feeds"] = config["feeds"] + [
+            {"id": "gnews_planning_minister", "name": "Google News: وزير التخطيط",
+             "google_news": True}]
+        return config
+
+    def test_the_clause_does_not_claim_the_subject_could_not_be_read(self):
+        clause = scheduled_rasd.coverage_short_clause(
+            self._config(),
+            [_row(code="http_429", feed_id="gnews_planning_minister")])
+        self.assertIn("بحث جوجل عن وزير التخطيط", clause)
+        self.assertNotIn("تعذّر قراءة وزير التخطيط", clause)
+        self.assertIn("تقييد مؤقت من جوجل", clause)
+
+    def test_the_email_sentence_says_the_same_thing(self):
+        sentence = scheduled_rasd.unavailable_source_sentence(
+            self._config(),
+            [_row(code="http_429", feed_id="gnews_planning_minister")])
+        self.assertIn("بحث جوجل عن وزير التخطيط", sentence)
+        self.assertNotIn("وهو وزير التخطيط", sentence)
+
+    def test_a_publisher_is_still_named_as_itself(self):
+        clause = scheduled_rasd.coverage_short_clause(_config(), [_row()])
+        self.assertIn("تعذّر قراءة المصري اليوم", clause)
+
+
 class FailureDiagnosticTests(unittest.TestCase):
     def test_first_undefined_entity_is_a_bounded_token(self):
         self.assertEqual("laquo", monitor.first_undefined_entity(b"a &laquo; b"))
@@ -75,6 +105,23 @@ class FailureDiagnosticTests(unittest.TestCase):
         self.assertEqual("", monitor.first_undefined_entity(b"plain"))
         # Publisher text can never become the token.
         self.assertEqual("", monitor.first_undefined_entity(b"&a b; &1x;"))
+
+    def test_a_failure_with_no_document_reports_no_byte_count(self):
+        from urllib.error import HTTPError
+
+        def throttled(url, limit):
+            raise HTTPError(url, 429, "Too Many Requests", None, None)
+
+        cfg = dict(_config())
+        cfg["feeds"] = [f for f in cfg["feeds"] if f["id"] == FEED_ID]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            with self.assertRaises(RuntimeError):
+                monitor.inspect(cfg, fetch=throttled)
+        text = out.getvalue()
+        self.assertIn("reason=http_429", text)
+        self.assertIn("bytes=-", text)
+        self.assertNotIn("bytes=0 ", text)
 
     def test_failure_line_names_the_defect(self):
         cfg = dict(_config())
