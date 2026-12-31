@@ -820,6 +820,22 @@ def _reason_ar(code: str) -> str:
     return "تعذّر الوصول إليه"
 
 
+def _source_target(config: dict, feed_id) -> str:
+    """What the reader is told could not be read.
+
+    A Google News entry is a saved search, not a publisher. Naming its subject
+    as if it were a source reads as a claim about that subject ("could not read
+    the minister"), which is not what failed: the search results did.
+    """
+    feeds = {feed.get("id"): feed for feed in config.get("feeds", [])}
+    feed = feeds.get(feed_id) or {}
+    label = str(FEED_NAME_AR.get(feed_id) or feed.get("name") or feed_id)
+    label = label.replace("Google News: ", "")
+    if feed.get("google_news") is True:
+        return "بحث جوجل عن " + label
+    return label
+
+
 def unavailable_source_sentence(config: dict, source_records: list[dict]) -> str:
     """One plain sentence naming what could not be read, and why.
 
@@ -829,12 +845,8 @@ def unavailable_source_sentence(config: dict, source_records: list[dict]) -> str
     failed = [row for row in source_records if row.get("status") != "ok"]
     if not failed:
         return ""
-    names = {feed.get("id"): feed.get("name") or feed.get("id")
-             for feed in config.get("feeds", [])}
     first = failed[0]
-    feed_id = first.get("feed_id")
-    label = FEED_NAME_AR.get(feed_id) or names.get(feed_id) or feed_id
-    label = str(label).replace("Google News: ", "")
+    label = _source_target(config, first.get("feed_id"))
     code = first.get("error_code") or first.get("failure_code") or ""
     if first.get("html_instead_of_feed"):
         reason = "أعاد الموقع صفحة غير صالحة بدلًا من خلاصة الأخبار"
@@ -859,12 +871,8 @@ def coverage_short_clause(config: dict, source_records: list[dict]) -> str:
     failed = [row for row in source_records if row.get("status") != "ok"]
     if not failed:
         return ""
-    names = {feed.get("id"): feed.get("name") or feed.get("id")
-             for feed in config.get("feeds", [])}
     first = failed[0]
-    feed_id = first.get("feed_id")
-    label = str(FEED_NAME_AR.get(feed_id) or names.get(feed_id) or feed_id)
-    label = label.replace("Google News: ", "")
+    label = _source_target(config, first.get("feed_id"))
     code = str(first.get("error_code") or first.get("failure_code") or "")
     if first.get("html_instead_of_feed"):
         reason = "أعاد الموقع صفحة غير صالحة بدلًا من خلاصة الأخبار"
