@@ -224,11 +224,17 @@ def _publisher_timestamp(node) -> tuple[datetime, str] | None:
 
 _ATOM = "{http://www.w3.org/2005/Atom}"
 # A few publishers emit HTML named entities that XML does not define, which
-# makes an otherwise readable feed unparseable (almasryalyoum sends &nbsp;
-# four times). Only this fixed set is normalised, to the equivalent numeric
-# reference, so the character itself is preserved and nothing is repaired
-# beyond it. Every substitution is counted and logged, and the report says so.
-NAMED_ENTITY_NORMALISATIONS = (("&nbsp;", "&#160;"),)
+# makes an otherwise readable feed unparseable. Only this fixed set is
+# normalised, to the equivalent numeric reference, so the character itself is
+# preserved and nothing is repaired beyond it. Every substitution is counted,
+# named and logged, and the report says so.
+#
+# &nbsp; was the first: almasryalyoum sent it four times. &zwnj; (zero-width
+# non-joiner) was added on 31 December 2026, named by the RASD_SOURCE_FAILED
+# diagnostic from run 52960713536: line=39 col=36 bytes=13164 entity=zwnj
+# same_on_retry=1. It is deterministic publisher output, not a transient
+# network fault, and the full parse must still succeed before the feed is ok.
+NAMED_ENTITY_NORMALISATIONS = (("&nbsp;", "&#160;"), ("&zwnj;", "&#8204;"))
 
 
 def normalise_named_entities(data: bytes) -> tuple[bytes, int]:
@@ -649,11 +655,20 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
             data = None
             try:
                 data = fetch(feed["url"], config["max_feed_bytes"])
+                raw_data = data
                 data, entity_count = normalise_named_entities(data)
                 if entity_count:
                     record["xml_entities_normalised"] = entity_count
+                    # Name the entity that was rewritten instead of assuming
+                    # it was nbsp: the log has to say what actually happened.
+                    rewritten = [
+                        name.strip("&;") for name, _ in NAMED_ENTITY_NORMALISATIONS
+                        if isinstance(raw_data, bytes)
+                        and raw_data.count(name.encode("ascii"))]
                     print("::warning::RASD_XML_ENTITY_NORMALISED feed=%s"
-                          " count=%d entity=nbsp" % (feed["id"], entity_count),
+                          " count=%d entity=%s"
+                          % (feed["id"], entity_count,
+                             "+".join(rewritten) or "-"),
                           flush=True)
                 if feed.get("google_news") is True:
                     from google_news import parse_search_feed

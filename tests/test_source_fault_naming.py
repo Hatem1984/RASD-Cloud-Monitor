@@ -98,6 +98,36 @@ class SearchFeedWordingTests(unittest.TestCase):
         self.assertIn("تعذّر قراءة المصري اليوم", clause)
 
 
+class NamedEntityNormalisationTests(unittest.TestCase):
+    """&zwnj; named by the diagnostic on 31 December must not fail the hour."""
+
+    def test_zwnj_is_rewritten_to_its_numeric_reference(self):
+        data, count = monitor.normalise_named_entities(
+            b"<t>a &zwnj; b &nbsp; c</t>")
+        self.assertEqual(2, count)
+        self.assertIn(b"&#8204;", data)
+        self.assertIn(b"&#160;", data)
+        self.assertNotIn(b"&zwnj;", data)
+
+    def test_a_feed_carrying_zwnj_now_parses(self):
+        config = _config()
+        feed = [f for f in config["feeds"] if f["id"] == FEED_ID][0]
+        document = (
+            b"<?xml version='1.0' encoding='utf-8'?><rss version='2.0'>"
+            b"<channel><title>t</title>"
+            b"<item><title>a &zwnj; b</title>"
+            b"<link>https://www.almasryalyoum.com/news/details/1</link>"
+            b"</item></channel></rss>")
+        cfg = dict(config)
+        cfg["feeds"] = [feed]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            result = monitor.inspect(cfg, fetch=lambda url, limit: document)
+        self.assertEqual("ok", result["sources"][0]["status"])
+        self.assertIn("entity=zwnj", out.getvalue())
+        self.assertNotIn("entity=nbsp", out.getvalue())
+
+
 class FailureDiagnosticTests(unittest.TestCase):
     def test_first_undefined_entity_is_a_bounded_token(self):
         self.assertEqual("laquo", monitor.first_undefined_entity(b"a &laquo; b"))
