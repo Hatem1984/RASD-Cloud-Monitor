@@ -823,13 +823,18 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
             # Every value is a reviewed code or a bounded token, never text.
             line = record.get("xml_error_line")
             column = record.get("xml_error_column")
+            # A 429 or a timeout carries no document at all. Printing 0 would
+            # read as "an empty document", which is a different fault.
+            length = record.get("malformed_rss_length")
+            if type(length) is not int:
+                length = len(body) if body else None
             print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s html=%d"
-                  " line=%s col=%s bytes=%d entity=%s same_on_retry=%d error=%s"
+                  " line=%s col=%s bytes=%s entity=%s same_on_retry=%d error=%s"
                   % (record["feed_id"], record.get("error_code") or "other",
                      1 if record.get("xml_input_looked_like_html") else 0,
                      line if type(line) is int else "-",
                      column if type(column) is int else "-",
-                     record.get("malformed_rss_length") or len(body),
+                     length if type(length) is int else "-",
                      first_undefined_entity(body) or "-",
                      1 if record.get("identical_bad_xml_on_retry") else 0,
                      record.get("error") or "-"),
