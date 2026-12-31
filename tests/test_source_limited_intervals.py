@@ -85,7 +85,11 @@ class SourceLimitedOriginals(unittest.TestCase):
         self.assertEqual((len(accepted), rejected), (1, 0))
         text = "\n".join(p.text for p in Document(word).paragraphs)
         self.assertIn("تغطية جزئية", text)
-        self.assertIn("مصادر RSS", text)
+        # The coverage note names the source and the reason in one clause;
+        # a bare "N RSS sources were unavailable" no longer stands in for it.
+        self.assertIn("تعذّر قراءة المصري اليوم", text)
+        self.assertIn("والسبب:", text)
+        self.assertNotIn("مصادر RSS لم تكن متاحة", text)
 
     def test_all_verified_retains_healthy_scope(self):
         word, accepted, rejected, limited = self.build([

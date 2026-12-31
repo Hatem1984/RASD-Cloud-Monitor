@@ -244,6 +244,25 @@ def normalise_named_entities(data: bytes) -> tuple[bytes, int]:
     return data, total
 
 
+_ENTITY_TOKEN = re.compile(rb"&([A-Za-z][A-Za-z0-9]{0,24});")
+_XML_BUILTIN_ENTITIES = frozenset({b"amp", b"lt", b"gt", b"quot", b"apos"})
+
+
+def first_undefined_entity(data: bytes) -> str:
+    """Name the first named entity XML cannot resolve, or "" when there is none.
+
+    A bounded diagnostic: the token is matched against a fixed alphabet and
+    length, so no publisher text can reach the log through it.
+    """
+    if not isinstance(data, bytes):
+        return ""
+    for match in _ENTITY_TOKEN.finditer(data):
+        name = match.group(1)
+        if name not in _XML_BUILTIN_ENTITIES:
+            return name.decode("ascii")
+    return ""
+
+
 _FEED_KINDS = frozenset({"rss", "feed"})
 
 
@@ -798,9 +817,21 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
             # html=1 means the response was an HTML page, not a feed: the
             # difference between "the publisher was down" and "the feed is
             # broken". Only a flag, never the body.
-            print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s html=%d error=%s"
+            # The next malformed payload must name its own defect: which
+            # entity XML could not resolve, where the parser stopped, how many
+            # bytes arrived, and whether the retry got the identical bytes.
+            # Every value is a reviewed code or a bounded token, never text.
+            line = record.get("xml_error_line")
+            column = record.get("xml_error_column")
+            print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s html=%d"
+                  " line=%s col=%s bytes=%d entity=%s same_on_retry=%d error=%s"
                   % (record["feed_id"], record.get("error_code") or "other",
                      1 if record.get("xml_input_looked_like_html") else 0,
+                     line if type(line) is int else "-",
+                     column if type(column) is int else "-",
+                     record.get("malformed_rss_length") or len(body),
+                     first_undefined_entity(body) or "-",
+                     1 if record.get("identical_bad_xml_on_retry") else 0,
                      record.get("error") or "-"),
                   flush=True)
         sources.append(record)
