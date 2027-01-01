@@ -250,6 +250,26 @@ def normalise_named_entities(data: bytes) -> tuple[bytes, int]:
     return data, total
 
 
+# A fixed name for the kind of XML failure, from Expat's own numeric code.
+# The parser's message is never printed: only this reviewed table, and a
+# number for a code outside it, so an unknown failure still names itself
+# without any publisher text reaching the log.
+_XML_PARSE_ERROR_KINDS = {
+    1: "out_of_memory", 3: "no_element", 4: "invalid_token",
+    6: "partial_character", 7: "mismatched_tag", 8: "duplicate_attribute",
+    9: "junk_after_document", 11: "undefined_entity", 19: "bad_encoding",
+    20: "unclosed_cdata", 30: "bad_xml_declaration",
+}
+
+
+def xml_parse_error_kind(code) -> str:
+    """The reviewed name of an Expat error code, or other:<code> if unseen."""
+    if type(code) is not int:
+        return ""
+    name = _XML_PARSE_ERROR_KINDS.get(code)
+    return name if name else "other:%d" % code
+
+
 _ENTITY_TOKEN = re.compile(rb"&([A-Za-z][A-Za-z0-9]{0,24});")
 _XML_BUILTIN_ENTITIES = frozenset({b"amp", b"lt", b"gt", b"quot", b"apos"})
 
@@ -746,6 +766,8 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                     line, column = getattr(exc, "position", (0, 0))
                     record["xml_error_code"] = (
                         code if type(code) is int and 1 <= code <= 99 else None)
+                    record["xml_error_kind"] = xml_parse_error_kind(
+                        record["xml_error_code"])
                     record["xml_error_line"] = (
                         line if type(line) is int and 0 <= line <= 100_000
                         else None)
@@ -844,13 +866,15 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
             if type(length) is not int:
                 length = len(body) if body else None
             print("::warning::RASD_SOURCE_FAILED feed=%s reason=%s html=%d"
-                  " line=%s col=%s bytes=%s entity=%s same_on_retry=%d error=%s"
+                  " line=%s col=%s bytes=%s entity=%s xml=%s"
+                  " same_on_retry=%d error=%s"
                   % (record["feed_id"], record.get("error_code") or "other",
                      1 if record.get("xml_input_looked_like_html") else 0,
                      line if type(line) is int else "-",
                      column if type(column) is int else "-",
                      length if type(length) is int else "-",
                      first_undefined_entity(body) or "-",
+                     record.get("xml_error_kind") or "-",
                      1 if record.get("identical_bad_xml_on_retry") else 0,
                      record.get("error") or "-"),
                   flush=True)
