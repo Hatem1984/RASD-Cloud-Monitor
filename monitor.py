@@ -264,6 +264,11 @@ def normalise_named_entities(data: bytes) -> tuple[bytes, int]:
 # undefined_entity, which is the reviewed table's business, not this one's.
 _BARE_AMPERSAND = re.compile(
     rb"&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{0,31});)")
+# A CDATA section or a comment is literal text: an "&" inside it is already
+# what the reader sees, and escaping it would put "&amp;" in front of them.
+# TechCrunch and Egyptian Streets both publish "&" inside CDATA and parse
+# fine untouched, so the escape applies only outside these blocks.
+_PROTECTED_BLOCKS = re.compile(rb"<!\[CDATA\[.*?\]\]>|<!--.*?-->", re.S)
 _ILLEGAL_CONTROL = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -274,7 +279,20 @@ def repair_xml_tokens(data: bytes) -> tuple[bytes, dict]:
         return data, counts
     # Escape the ampersand first: doing it after removing control characters
     # could turn "&<ctrl>amp;" into a valid reference and invent a meaning.
-    data, bare = _BARE_AMPERSAND.subn(b"&amp;", data)
+    # Only outside CDATA and comments, where "&" is already literal text.
+    pieces = []
+    position = 0
+    bare = 0
+    for block in _PROTECTED_BLOCKS.finditer(data):
+        segment, found = _BARE_AMPERSAND.subn(b"&amp;", data[position:block.start()])
+        pieces.append(segment)
+        pieces.append(block.group(0))
+        bare += found
+        position = block.end()
+    segment, found = _BARE_AMPERSAND.subn(b"&amp;", data[position:])
+    pieces.append(segment)
+    bare += found
+    data = b"".join(pieces)
     counts["bare_ampersand"] = bare
     data, control = _ILLEGAL_CONTROL.subn(b"", data)
     counts["control_character"] = control
