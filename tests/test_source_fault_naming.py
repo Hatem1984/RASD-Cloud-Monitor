@@ -152,6 +152,30 @@ class TokenRepairTests(unittest.TestCase):
         self.assertEqual(0, counts["bare_ampersand"])
         self.assertEqual(source, data)
 
+    def test_an_ampersand_inside_cdata_or_a_comment_is_left_alone(self):
+        # TechCrunch and Egyptian Streets publish "&" inside CDATA and parse
+        # fine untouched. Escaping it would show "&amp;" to the reader.
+        source = b"<t>AT&T<![CDATA[ a & b ]]><!-- x & y --></t>"
+        data, counts = monitor.repair_xml_tokens(source)
+        self.assertEqual(1, counts["bare_ampersand"])
+        self.assertEqual(b"<t>AT&amp;T<![CDATA[ a & b ]]><!-- x & y --></t>", data)
+        self.assertEqual("AT&T a & b ", ET.fromstring(data).text)
+
+    def test_a_feed_that_parses_without_repair_is_not_rewritten(self):
+        cfg = dict(_config())
+        cfg["feeds"] = [f for f in cfg["feeds"] if f["id"] == FEED_ID]
+        document = (
+            "<?xml version='1.0' encoding='utf-8'?><rss version='2.0'>"
+            "<channel><title>t</title><item>"
+            "<title><![CDATA[a & b]]></title>"
+            "<link>https://www.almasryalyoum.com/news/details/1</link>"
+            "</item></channel></rss>").encode("utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            result = monitor.inspect(cfg, fetch=lambda url, limit: document)
+        self.assertEqual("ok", result["sources"][0]["status"])
+        self.assertNotIn("RASD_XML_TOKEN_REPAIRED", out.getvalue())
+
     def test_an_illegal_control_character_is_dropped_and_whitespace_kept(self):
         data, counts = monitor.repair_xml_tokens(b"<t>a\x01b\x0cc\td\ne\rf</t>")
         self.assertEqual(2, counts["control_character"])
