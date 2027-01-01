@@ -128,6 +128,36 @@ class NamedEntityNormalisationTests(unittest.TestCase):
         self.assertNotIn("entity=nbsp", out.getvalue())
 
 
+class ParseErrorKindTests(unittest.TestCase):
+    """The failure line names the kind of XML fault, never the parser message."""
+
+    def test_reviewed_codes_map_to_fixed_names(self):
+        self.assertEqual("invalid_token", monitor.xml_parse_error_kind(4))
+        self.assertEqual("undefined_entity", monitor.xml_parse_error_kind(11))
+        self.assertEqual("junk_after_document", monitor.xml_parse_error_kind(9))
+        self.assertEqual("mismatched_tag", monitor.xml_parse_error_kind(7))
+
+    def test_an_unseen_code_names_itself_by_number(self):
+        # Better a bare number than a code invented to fit it.
+        self.assertEqual("other:99", monitor.xml_parse_error_kind(99))
+        self.assertEqual("", monitor.xml_parse_error_kind(None))
+
+    def test_the_line_carries_the_kind(self):
+        cfg = dict(_config())
+        cfg["feeds"] = [f for f in cfg["feeds"] if f["id"] == FEED_ID]
+        # A bare ampersand is Expat's invalid-token fault, not an entity one.
+        bad = (b"<?xml version='1.0'?><rss version='2.0'><channel>"
+               b"<title>t</title><item><title>a & b</title>"
+               b"</item></channel></rss>")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            with self.assertRaises(RuntimeError):
+                monitor.inspect(cfg, fetch=lambda url, limit: bad)
+        text = out.getvalue()
+        self.assertIn("xml=invalid_token", text)
+        self.assertIn("entity=-", text)
+
+
 class FailureDiagnosticTests(unittest.TestCase):
     def test_first_undefined_entity_is_a_bounded_token(self):
         self.assertEqual("laquo", monitor.first_undefined_entity(b"a &laquo; b"))
