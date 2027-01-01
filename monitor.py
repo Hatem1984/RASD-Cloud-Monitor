@@ -250,6 +250,37 @@ def normalise_named_entities(data: bytes) -> tuple[bytes, int]:
     return data, total
 
 
+# The two remaining ways a publisher's document stops being XML, both of which
+# have a repair that changes nothing a reader sees:
+#   1. a bare & that is not an entity or character reference ("AT&T" in a
+#      title). Escaping it to &amp; renders the same character.
+#   2. an XML-illegal control character (C0 other than tab, newline, carriage
+#      return), which has no meaning in text and is dropped.
+# Nothing else is rewritten. A document that still fails after both repairs
+# reports its own kind and is left alone.
+# An entity-SHAPED reference is never escaped, even when XML does not define
+# it: "&laquo;" is the publisher meaning a guillemet, and escaping it would put
+# the literal text "&laquo;" in front of the reader. Those keep failing as
+# undefined_entity, which is the reviewed table's business, not this one's.
+_BARE_AMPERSAND = re.compile(
+    rb"&(?!(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{0,31});)")
+_ILLEGAL_CONTROL = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def repair_xml_tokens(data: bytes) -> tuple[bytes, dict]:
+    """Apply only the two text-preserving repairs. Returns (data, counts)."""
+    counts = {"bare_ampersand": 0, "control_character": 0}
+    if not isinstance(data, bytes):
+        return data, counts
+    # Escape the ampersand first: doing it after removing control characters
+    # could turn "&<ctrl>amp;" into a valid reference and invent a meaning.
+    data, bare = _BARE_AMPERSAND.subn(b"&amp;", data)
+    counts["bare_ampersand"] = bare
+    data, control = _ILLEGAL_CONTROL.subn(b"", data)
+    counts["control_character"] = control
+    return data, counts
+
+
 # A fixed name for the kind of XML failure, from Expat's own numeric code.
 # The parser's message is never printed: only this reviewed table, and a
 # number for a code outside it, so an unknown failure still names itself
@@ -677,6 +708,14 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                 data = fetch(feed["url"], config["max_feed_bytes"])
                 raw_data = data
                 data, entity_count = normalise_named_entities(data)
+                data, repaired = repair_xml_tokens(data)
+                if repaired["bare_ampersand"] or repaired["control_character"]:
+                    record["xml_tokens_repaired"] = repaired
+                    print("::warning::RASD_XML_TOKEN_REPAIRED feed=%s"
+                          " bare_ampersand=%d control_character=%d"
+                          % (feed["id"], repaired["bare_ampersand"],
+                             repaired["control_character"]),
+                          flush=True)
                 if entity_count:
                     record["xml_entities_normalised"] = entity_count
                     # Name the entity that was rewritten instead of assuming

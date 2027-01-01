@@ -245,7 +245,10 @@ class OriginalPublisherExpansionTests(unittest.TestCase):
             if "almasryalyoum" not in url:
                 return feed_xml(HAPI_URL)
             calls["masry"] += 1
-            return "<rss><channel><item><title>وزارة التخطيط & fake</title></item></channel></rss>".encode("utf-8")
+            # An entity-shaped reference XML does not define: not one of the
+            # two reviewed token repairs, so the source must still fail. A bare
+            # "& fake" is now escaped and would parse.
+            return "<rss><channel><item><title>وزارة التخطيط &fake;</title></item></channel></rss>".encode("utf-8")
         with patch("monitor.sleep") as delay:
             result = inspect(CONFIG, fetch=still_bad, now=CURRENT)
         self.assertEqual(calls["masry"], 2)

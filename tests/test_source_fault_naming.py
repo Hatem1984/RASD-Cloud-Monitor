@@ -14,6 +14,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 import monitor
+from xml.etree import ElementTree as ET
 import scheduled_rasd
 
 FEED_ID = "almasryalyoum"
@@ -128,6 +129,67 @@ class NamedEntityNormalisationTests(unittest.TestCase):
         self.assertNotIn("entity=nbsp", out.getvalue())
 
 
+class TokenRepairTests(unittest.TestCase):
+    """Only the two text-preserving repairs, and only those two."""
+
+    def test_a_bare_ampersand_is_escaped_and_renders_the_same(self):
+        data, counts = monitor.repair_xml_tokens(b"<t>AT&T</t>")
+        self.assertEqual(1, counts["bare_ampersand"])
+        self.assertEqual(b"<t>AT&amp;T</t>", data)
+        self.assertEqual("AT&T", ET.fromstring(data).text)
+
+    def test_real_references_are_left_alone(self):
+        source = b"<t>&amp; &#160; &#x27; &lt; &gt; &quot; &apos;</t>"
+        data, counts = monitor.repair_xml_tokens(source)
+        self.assertEqual(0, counts["bare_ampersand"])
+        self.assertEqual(source, data)
+
+    def test_an_entity_shaped_reference_is_never_escaped(self):
+        # "&laquo;" means a guillemet to the publisher. Escaping it would put
+        # the literal text "&laquo;" in the report.
+        source = b"<t>&laquo;x&raquo;</t>"
+        data, counts = monitor.repair_xml_tokens(source)
+        self.assertEqual(0, counts["bare_ampersand"])
+        self.assertEqual(source, data)
+
+    def test_an_illegal_control_character_is_dropped_and_whitespace_kept(self):
+        data, counts = monitor.repair_xml_tokens(b"<t>a\x01b\x0cc\td\ne\rf</t>")
+        self.assertEqual(2, counts["control_character"])
+        self.assertEqual(b"<t>abc\td\ne\rf</t>", data)
+
+    def test_a_feed_with_a_bare_ampersand_now_parses(self):
+        cfg = dict(_config())
+        cfg["feeds"] = [f for f in cfg["feeds"] if f["id"] == FEED_ID]
+        document = (
+            "<?xml version='1.0' encoding='utf-8'?><rss version='2.0'>"
+            "<channel><title>t</title>"
+            "<item><title>\u0648\u0632\u0627\u0631\u0629 & \u0627\u0644\u0645\u0627\u0644\u064a\u0629</title>"
+            "<link>https://www.almasryalyoum.com/news/details/1</link>"
+            "</item></channel></rss>").encode("utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            result = monitor.inspect(cfg, fetch=lambda url, limit: document)
+        self.assertEqual("ok", result["sources"][0]["status"])
+        text = out.getvalue()
+        self.assertIn("RASD_XML_TOKEN_REPAIRED", text)
+        self.assertIn("bare_ampersand=1 control_character=0", text)
+
+    def test_a_repair_that_does_not_help_still_reports_the_fault(self):
+        cfg = dict(_config())
+        cfg["feeds"] = [f for f in cfg["feeds"] if f["id"] == FEED_ID]
+        # A mismatched tag is not one of the two repaired cases.
+        bad = (b"<?xml version='1.0'?><rss version='2.0'><channel>"
+               b"<title>t</title><item><title>a</wrong></item>"
+               b"</channel></rss>")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            with self.assertRaises(RuntimeError):
+                monitor.inspect(cfg, fetch=lambda url, limit: bad)
+        text = out.getvalue()
+        self.assertIn("reason=rss_xml_malformed", text)
+        self.assertIn("xml=mismatched_tag", text)
+
+
 class ParseErrorKindTests(unittest.TestCase):
     """The failure line names the kind of XML fault, never the parser message."""
 
@@ -145,9 +207,10 @@ class ParseErrorKindTests(unittest.TestCase):
     def test_the_line_carries_the_kind(self):
         cfg = dict(_config())
         cfg["feeds"] = [f for f in cfg["feeds"] if f["id"] == FEED_ID]
-        # A bare ampersand is Expat's invalid-token fault, not an entity one.
+        # A stray "<" is Expat's invalid-token fault and is not one of the two
+        # repaired cases, so it must still fail and name its kind.
         bad = (b"<?xml version='1.0'?><rss version='2.0'><channel>"
-               b"<title>t</title><item><title>a & b</title>"
+               b"<title>t</title><item><title>a < b</title>"
                b"</item></channel></rss>")
         out = io.StringIO()
         with redirect_stdout(out):
