@@ -24,8 +24,8 @@ from urllib.parse import urlsplit
 
 from cloud_proof_report import proof_capture, word_images_match_capture_digests
 from daily_report import CAIRO, cairo_display_time, render_docx
-from delivery_bridge import (PrivateGitHubLedger, now_iso, reserve_entry,
-                             upgraded_ledger)
+from delivery_bridge import (PrivateGitHubLedger, now_iso, record_source_health,
+                             reserve_entry, upgraded_ledger)
 from monitor import SOURCE_FAILURE_CODES, article_id, inspect
 from gate11_runner import candidate_from_feed
 from known_dead_sources import confirmed_dead
@@ -643,6 +643,33 @@ def prepare_word(items: list[dict], config: dict, output: Path,
     return dest, verified
 
 
+
+
+def persist_source_health(ledger, window: str, health: list[dict]) -> bool:
+    """Record this hour's source failures in the private ledger.
+
+    A ledger write must never fail an hour: the record is for later reading
+    (the daily coverage note and the consecutive-failure guard), not for
+    delivery, so a failure here logs and returns False. The slot is recorded
+    at hour granularity, so a re-run of the same hour cannot double count.
+    """
+    try:
+        if not isinstance(window, str) or len(window) != 17 or not window.endswith("Z"):
+            raise ValueError("invalid_source_health_window")
+        hour = window[:14] + "00Z"
+        failures = {}
+        for row in health:
+            if row.get("status") != "ok":
+                failures[row["feed_id"]] = row.get("failure_code", "other")
+        state, sha = ledger.read()
+        updated = record_source_health(state, hour[:10], hour[11:], failures)
+        if updated != state:
+            ledger.write(updated, sha)
+        return True
+    except Exception:
+        print("::warning::RASD_SOURCE_HEALTH_WRITE_FAILED window=%s" % window,
+              flush=True)
+        return False
 
 
 def coverage_degraded_count(source_records: list[dict]) -> int:
@@ -1630,6 +1657,9 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                 config, now, allow_degraded=True, source_records=health,
                 **({"age_hours":48} if mode == "interval_owner_once" else {}))
             phase_marker("discovery_done")
+            # Recorded before any delivery decision, so an empty hour is
+            # recorded too and the guard can tell "clean" from "not run".
+            persist_source_health(ledger, window, health)
             if mode != "interval_owner_once":
                 # Approved stories that scrolled off their feed but are still
                 # inside the freshness window are carried back into the pool
