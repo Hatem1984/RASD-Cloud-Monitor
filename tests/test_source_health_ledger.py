@@ -236,9 +236,12 @@ class DayClauseTests(unittest.TestCase):
         self.assertIn("2", line)
         self.assertIn("9", line)
         self.assertIn("حد الطلبات", line)
-        # A feed with no reviewed Arabic label is named by its id rather than
-        # left anonymous; adding a label is a wording change for the owner.
-        self.assertIn(self.FEED, line)
+        # aawsat has a certain short Arabic name, so the daily shows that.
+        self.assertIn("الشرق الأوسط", line)
+        self.assertNotIn(self.FEED, line)
+        # A feed with no certain Arabic name is named by its id, never guessed.
+        self.assertIn("techcrunch", daily_report.source_health_line(
+            "techcrunch", {"missed": 1, "runs": 9, "codes": [], "hole": False}))
         known = daily_report.source_health_line(
             "hapi", {"missed": 1, "runs": 9, "codes": [], "hole": False})
         self.assertIn("حابي", known)
