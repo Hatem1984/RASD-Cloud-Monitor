@@ -106,6 +106,145 @@ class ConsecutiveFailureGuardTests(unittest.TestCase):
             state, "2027-01-02", "00:00Z", "almasryalyoum"))
 
 
+class VerdictTests(unittest.TestCase):
+    """Only a first-or-second intermittent is excused, and it fails closed."""
+
+    FEED = "bbcarabic"
+
+    def state(self, windows: dict, days: dict | None = None) -> dict:
+        state = db.upgraded_ledger(schema3())
+        state["source_health"]["days"] = dict(windows)
+        for day, feed_ids in (days or {}).items():
+            for hour in range(0, 24):
+                state["source_health"]["days"].setdefault(
+                    day, {})["%02d:00Z" % hour] = {
+                        feed: "network_timeout" for feed in feed_ids}
+        return state
+
+    def test_one_failed_window_before_this_one_is_excused(self):
+        state = self.state({"2027-01-02": {"07:00Z": {self.FEED: "network_timeout"},
+                                           "08:00Z": {}}})
+        self.assertEqual("excused", db.source_failure_verdict(
+            state, "2027-01-02", "08:00Z", self.FEED))
+
+    def test_a_clean_previous_window_is_never_an_excuse(self):
+        state = self.state({"2027-01-02": {"07:00Z": {}, "08:00Z": {}}})
+        self.assertEqual("failed", db.source_failure_verdict(
+            state, "2027-01-02", "08:00Z", self.FEED))
+
+    def test_a_source_failing_now_is_never_excused(self):
+        state = self.state({"2027-01-02": {"07:00Z": {self.FEED: "network_timeout"}}})
+        self.assertEqual("failed", db.source_failure_verdict(
+            state, "2027-01-02", "08:00Z", self.FEED, failed_now=True))
+
+    def test_two_windows_in_a_row_is_still_intermittent(self):
+        state = self.state({"2027-01-02": {"06:00Z": {self.FEED: "network_timeout"},
+                                           "07:00Z": {self.FEED: "network_timeout"}}})
+        self.assertEqual("excused", db.source_failure_verdict(
+            state, "2027-01-02", "08:00Z", self.FEED))
+
+    def test_three_windows_in_a_row_stops_being_excused(self):
+        state = self.state({"2027-01-02": {"05:00Z": {self.FEED: "network_timeout"},
+                                           "06:00Z": {self.FEED: "network_timeout"},
+                                           "07:00Z": {self.FEED: "network_timeout"}}})
+        self.assertEqual("failed", db.source_failure_verdict(
+            state, "2027-01-02", "08:00Z", self.FEED))
+
+    def test_the_streak_crosses_midnight(self):
+        state = self.state({"2027-01-01": {"22:00Z": {self.FEED: "network_timeout"},
+                                           "23:00Z": {self.FEED: "network_timeout"}},
+                            "2027-01-02": {"00:00Z": {}}})
+        self.assertEqual("excused", db.source_failure_verdict(
+            state, "2027-01-02", "00:00Z", self.FEED))
+
+    def test_the_third_day_in_a_row_is_a_coverage_hole(self):
+        state = self.state(
+            {"2027-01-02": {"07:00Z": {self.FEED: "network_timeout"}}},
+            days={"2026-12-30": [self.FEED], "2026-12-31": [self.FEED],
+                  "2027-01-01": [self.FEED]})
+        self.assertEqual("failed", db.source_failure_verdict(
+            state, "2027-01-02", "08:00Z", self.FEED))
+
+    def test_one_earlier_day_still_excuses(self):
+        state = self.state(
+            {"2027-01-02": {"07:00Z": {self.FEED: "network_timeout"}}},
+            days={"2027-01-01": [self.FEED]})
+        self.assertEqual("excused", db.source_failure_verdict(
+            state, "2027-01-02", "08:00Z", self.FEED))
+
+    def test_a_malformed_window_fails_closed(self):
+        state = self.state({"2027-01-02": {"07:00Z": {self.FEED: "network_timeout"}}})
+        self.assertEqual("failed", db.source_failure_verdict(
+            state, "2027-01-02", "8pm", self.FEED))
+
+    def test_a_ledger_without_the_record_fails_closed(self):
+        self.assertEqual("failed", db.source_failure_verdict(
+            schema3(), "2027-01-02", "08:00Z", self.FEED))
+
+    def test_an_unreadable_ledger_fails_closed(self):
+        for broken in (None, "nonsense", {"source_health": "bad"},
+                       {"source_health": {"days": "bad"}}):
+            self.assertEqual("failed", db.source_failure_verdict(
+                broken, "2027-01-02", "08:00Z", self.FEED))
+
+
+class DayClauseTests(unittest.TestCase):
+    """The daily names a source and its missed runs, and calls a hole a hole."""
+
+    FEED = "aawsat"
+
+    def state(self, windows: dict, days: dict | None = None) -> dict:
+        state = db.upgraded_ledger(schema3())
+        state["source_health"]["days"] = dict(windows)
+        for day, feed_ids in (days or {}).items():
+            state["source_health"]["days"].setdefault(day, {})["12:00Z"] = {
+                feed: "rss_xml_malformed" for feed in feed_ids}
+        return state
+
+    def test_a_single_blip_is_not_a_hole(self):
+        state = self.state({"2027-01-02": {
+            "07:00Z": {}, "08:00Z": {self.FEED: "rss_xml_malformed"},
+            "09:00Z": {}}})
+        health = db.day_source_health(state, "2027-01-02")
+        self.assertEqual(1, health[self.FEED]["missed"])
+        self.assertEqual(3, health[self.FEED]["runs"])
+        self.assertFalse(health[self.FEED]["hole"])
+        self.assertEqual(["rss_xml_malformed"], health[self.FEED]["codes"])
+
+    def test_two_adjacent_failed_windows_are_a_hole(self):
+        state = self.state({"2027-01-02": {
+            "08:00Z": {self.FEED: "rss_xml_malformed"},
+            "09:00Z": {self.FEED: "rss_xml_malformed"}}})
+        self.assertTrue(db.day_source_health(state, "2027-01-02")[self.FEED]["hole"])
+
+    def test_a_third_day_in_a_row_is_a_hole_even_for_one_blip(self):
+        state = self.state({"2027-01-02": {
+            "07:00Z": {}, "08:00Z": {self.FEED: "rss_xml_malformed"}}},
+            days={"2026-12-31": [self.FEED], "2027-01-01": [self.FEED]})
+        self.assertTrue(db.day_source_health(state, "2027-01-02")[self.FEED]["hole"])
+
+    def test_a_missing_record_says_nothing(self):
+        self.assertEqual({}, db.day_source_health(schema3(), "2027-01-02"))
+        self.assertEqual({}, db.day_source_health({"source_health": "bad"},
+                                                  "2027-01-02"))
+        self.assertEqual({}, db.day_source_health(self.state({}), "2 Jan"))
+
+    def test_the_sentence_names_the_source_and_the_counts(self):
+        import daily_report
+        line = daily_report.source_health_line(
+            self.FEED, {"missed": 2, "runs": 9, "codes": ["http_429"], "hole": True})
+        self.assertIn("2", line)
+        self.assertIn("9", line)
+        self.assertIn("حد الطلبات", line)
+        # A feed with no reviewed Arabic label is named by its id rather than
+        # left anonymous; adding a label is a wording change for the owner.
+        self.assertIn(self.FEED, line)
+        known = daily_report.source_health_line(
+            "hapi", {"missed": 1, "runs": 9, "codes": [], "hole": False})
+        self.assertIn("حابي", known)
+        self.assertNotIn("hapi", known)
+
+
 class WriterTests(unittest.TestCase):
     """The hourly run records the window, and a write can never fail an hour."""
 

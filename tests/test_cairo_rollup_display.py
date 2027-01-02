@@ -30,7 +30,8 @@ class CairoDailyLabels(unittest.TestCase):
         self.assertIn('day_label, end_label = cairo_rollup_label(day)', source)
         self.assertIn('لا أخبار مصوّرة مُسلّمة | " + day_label', source)
         self.assertIn('" لإعادة الالتقاط | " + day_label', source)
-        self.assertIn('end=end_label, config=config)', source)
+        self.assertIn('end=end_label, config=config,', source)
+        self.assertIn('source_health=day_source_health(state, day))', source)
         self.assertIn('"display_window_end": end_label,', source)
         self.assertNotIn('"display_window_end": day + " 22:00 القاهرة"', source)
 
