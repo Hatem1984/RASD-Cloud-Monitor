@@ -108,3 +108,41 @@ class PublicMonitoringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrailingJunk(unittest.TestCase):
+    """Content after the feed's own closing tag is dropped, never a story."""
+
+    CLEAN = (b'<?xml version="1.0" encoding="utf-8"?><rss><channel>'
+             b'<item><title>a</title></item></channel></rss>')
+
+    @staticmethod
+    def _monitor():
+        import monitor
+        return monitor
+
+    def test_a_clean_document_is_untouched(self):
+        self.assertEqual((self.CLEAN, 0), self._monitor().drop_trailing_junk(self.CLEAN))
+
+    def test_appended_junk_is_dropped_and_counted(self):
+        junk = b"\n\n<!-- newsletter template -->\n<div>x</div>"
+        data, dropped = self._monitor().drop_trailing_junk(self.CLEAN + junk)
+        self.assertEqual(self.CLEAN, data)
+        self.assertEqual(len(junk), dropped)
+
+    def test_a_trailing_item_is_never_dropped(self):
+        extra = b"<item><title>b</title></item>"
+        self.assertEqual((self.CLEAN + extra, 0),
+                         self._monitor().drop_trailing_junk(self.CLEAN + extra))
+
+    def test_a_trailing_entry_is_never_dropped(self):
+        extra = b"<entry><title>b</title></entry>"
+        self.assertEqual((self.CLEAN + extra, 0),
+                         self._monitor().drop_trailing_junk(self.CLEAN + extra))
+
+    def test_a_document_that_does_not_parse_is_left_alone(self):
+        broken = b"<rss><channel></rss>" + b"trailing"
+        self.assertEqual((broken, 0), self._monitor().drop_trailing_junk(broken))
+
+    def test_non_bytes_input_is_left_alone(self):
+        self.assertEqual(("not bytes", 0), self._monitor().drop_trailing_junk("not bytes"))
