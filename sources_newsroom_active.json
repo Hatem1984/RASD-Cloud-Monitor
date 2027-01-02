@@ -271,7 +271,8 @@
       "name": "BBC Arabic native RSS",
       "url": "https://feeds.bbci.co.uk/arabic/rss.xml",
       "allowed_article_hosts": [
-        "www.bbc.com"
+        "www.bbc.com",
+        "www.bbc.co.uk"
       ]
     },
     {
