@@ -180,6 +180,7 @@ def consolidate_sent_words(
     sender: str, recipient: str, app_password: str, title: str,
     start: str, end: str, config: dict,
     client_factory=None, approved_copy: str | None = None,
+    source_health: dict | None = None,
 ) -> tuple[Path, list[dict]]:
     """One Word from ONLY the original JPEGs of previously SMTP-accepted Word mails.
 
@@ -246,6 +247,9 @@ def consolidate_sent_words(
         "coverage": "CONSOLIDATED_PREVIOUSLY_SENT_ORIGINALS",
         "verified_links": len(stories), "articles": assembled,
         "sources": [],
+        # Which sources missed runs today, and whether each miss was a
+        # one-hour blip or a hole. Rendered by daily_report.render_docx.
+        "source_health": source_health or {},
         "scope_note": (
             f"{len(config['feeds'])} مصدرًا نشطًا من قنوات RSS ضمن سجل"
             " يضم 100 مصدرًا؛ هذا ملخص ما سُلِّم فقط وليس جردًا"

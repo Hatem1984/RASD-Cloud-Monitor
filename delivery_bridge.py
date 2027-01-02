@@ -159,6 +159,134 @@ def failed_in_previous_window(state: dict, day: str, window: str,
     return feed_id in failures
 
 
+HEALTH_EXCUSE_MAX_CONSECUTIVE_HOURS = 3
+HEALTH_EXCUSE_MAX_CONSECUTIVE_DAYS = 3
+
+
+def _hour_of(window: str) -> int:
+    if not isinstance(window, str) or not WINDOW_KEY.fullmatch(window):
+        raise ValueError("invalid_source_health_window")
+    return int(window.split(":")[0])
+
+
+def _previous_window(day: str, window: str) -> tuple[str, str]:
+    hour = _hour_of(window)
+    if not isinstance(day, str) or not DAY_KEY.fullmatch(day):
+        raise ValueError("invalid_source_health_day")
+    when = datetime.fromisoformat(day + "T00:00:00+00:00")
+    if hour == 0:
+        return (when - timedelta(days=1)).date().isoformat(), "23:00Z"
+    return day, "%02d:00Z" % (hour - 1)
+
+
+def _failures_in(state: dict, day: str, window: str):
+    days = (state.get("source_health") or {}).get("days") or {}
+    return (days.get(day) or {}).get(window)
+
+
+def _consecutive_failed_windows(state: dict, day: str, window: str,
+                                feed_id: str) -> int:
+    """How many windows in a row, ending at the previous one, held this feed."""
+    streak = 0
+    cursor_day, cursor_window = day, window
+    while streak < HEALTH_EXCUSE_MAX_CONSECUTIVE_HOURS:
+        cursor_day, cursor_window = _previous_window(cursor_day, cursor_window)
+        failures = _failures_in(state, cursor_day, cursor_window)
+        if not isinstance(failures, dict) or feed_id not in failures:
+            break
+        streak += 1
+    return streak
+
+
+def _consecutive_failed_days(state: dict, day: str, feed_id: str) -> int:
+    """How many days in a row, ending yesterday, recorded this feed failing."""
+    days = (state.get("source_health") or {}).get("days") or {}
+    when = datetime.fromisoformat(day + "T00:00:00+00:00")
+    streak = 0
+    for step in range(1, HEALTH_EXCUSE_MAX_CONSECUTIVE_DAYS + 1):
+        previous = (when - timedelta(days=step)).date().isoformat()
+        windows = days.get(previous)
+        if not isinstance(windows, dict):
+            break
+        if not any(feed_id in (failures or {}) for failures in windows.values()):
+            break
+        streak += 1
+    return streak
+
+
+def _next_hour(window: str) -> str:
+    return "%02d:00Z" % ((_hour_of(window) + 1) % 24)
+
+
+def day_source_health(state: dict, day: str) -> dict:
+    """Per feed: how many of the day's recorded runs it missed, and whether
+    every miss was a one-hour blip rather than a hole in coverage.
+
+    A hole is two adjacent recorded windows that both failed, or a feed that
+    has already needed excusing on the two days before. An empty or unreadable
+    record yields nothing, so the daily says nothing rather than inventing
+    coverage.
+    """
+    try:
+        if not isinstance(day, str) or not DAY_KEY.fullmatch(day):
+            raise ValueError("invalid_source_health_day")
+        windows = ((state.get("source_health") or {}).get("days") or {}).get(day)
+        if not isinstance(windows, dict):
+            return {}
+        recorded = sorted(windows)
+        runs = len(recorded)
+        misses: dict = {}
+        for window in recorded:
+            failures = windows.get(window)
+            if not isinstance(failures, dict):
+                continue
+            for feed, code in failures.items():
+                misses.setdefault(feed, []).append((window, code))
+        out = {}
+        for feed, hits in misses.items():
+            hours = [window for window, _ in hits]
+            adjacent = any(_next_hour(hours[i]) == hours[i + 1]
+                           and _next_hour(hours[i]) in windows
+                           for i in range(len(hours) - 1))
+            days = _consecutive_failed_days(state, day, feed)
+            out[feed] = {
+                "missed": len(hours),
+                "runs": runs,
+                "codes": sorted({code for _, code in hits}),
+                "hole": bool(adjacent) or days + 1 >= HEALTH_EXCUSE_MAX_CONSECUTIVE_DAYS,
+            }
+        return out
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return {}
+
+
+def source_failure_verdict(state: dict, day: str, window: str, feed_id: str,
+                           failed_now: bool = False) -> str:
+    """Decide whether one source's failure is an excused intermittent.
+
+    "excused" means: the feed failed in the window immediately before this one,
+    is not failing now, has not failed three windows in a row, and today is not
+    the third day in a row it needs excusing. Everything else is "failed".
+
+    It fails closed. A ledger that cannot be read, a malformed window, or a
+    missing previous record is never an excuse.
+    """
+    if failed_now:
+        return "failed"
+    try:
+        streak = _consecutive_failed_windows(state, day, window, feed_id)
+        days = _consecutive_failed_days(state, day, feed_id)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return "failed"
+    if streak < 1:
+        return "failed"
+    if streak >= HEALTH_EXCUSE_MAX_CONSECUTIVE_HOURS:
+        return "failed"
+    if days + 1 >= HEALTH_EXCUSE_MAX_CONSECUTIVE_DAYS:
+        return "failed"
+    return "excused"
+
+
 def empty_queue() -> dict:
     """The waiting set and the loss counter that survive between runs."""
     return {"waiting": {}, "lost": {"count": 0, "by_day": {}, "recent": []}}

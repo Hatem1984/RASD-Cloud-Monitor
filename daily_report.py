@@ -247,6 +247,60 @@ def _word_hyperlink(paragraph, url, label="فتح الخبر في موقع ال�
     paragraph._p.append(link)
 
 
+SOURCE_ARABIC_NAMES = {"hapi": "جريدة حابي", "almasryalyoum": "المصري اليوم",
+                        "shorouk": "بوابة الشروق", "alborsa": "جريدة البورصة", "masrawy": "مصراوي", "almessa": "المساء", "elbalad": "صدى البلد", "vetogate": "فيتو", "dailynewsegypt": "ديلي نيوز إيجيبت", "egyptindependent": "إيجيبت إندبندنت", "enterpriseam": "إنتربرايز مصر", "egyptianstreets": "إيجيبشن ستريتس", "skynewsarabia": "سكاي نيوز عربية", "inp_official": "معهد التخطيط القومي"}
+
+# Plain Arabic for the failure codes that reach the daily source clause.
+# Anything else says only that the source could not be reached.
+SOURCE_REASON_AR = {
+    "rss_xml_malformed": "خلل في صيغة RSS من جهة الناشر",
+    "rss_supplement_coverage_hold": "ملحق التغطية لم يُقرأ",
+    "http_429": "حد الطلبات من جهة الناشر",
+    "network_timeout": "انقطاع في الاتصال",
+    "rss_original_item_identity_unverifiable": "تعذّر التحقق من هوية الخبر",
+    "publisher_access_refused": "رفض الناشر الوصول",
+}
+EXCUSED_LEAD = ("فيه مصادر بتفشل في ساعات متقطعة، والاسم والعدد بيظهرا"
+                " في التقرير اليومي.")
+
+
+def source_health_line(feed_id: str, info: dict) -> str:
+    """One source, named, with how many of the day's runs it missed."""
+    name = SOURCE_ARABIC_NAMES.get(feed_id, feed_id)
+    reasons = "، ".join(SOURCE_REASON_AR.get(code, "تعذّر الوصول")
+                        for code in (info.get("codes") or []))
+    line = ("%s: تعذّر الوصول في %s من %s ساعة"
+            % (name, info.get("missed", 0), info.get("runs", 0)))
+    return line + (" (" + reasons + ")" if reasons else "")
+
+
+def render_source_health(doc, report: dict) -> None:
+    """Say plainly which sources missed runs, and whether it was a blip."""
+    note = report.get("source_health") or {}
+    if not isinstance(note, dict) or not note:
+        return
+    holes = [(feed, info) for feed, info in sorted(note.items())
+             if isinstance(info, dict) and info.get("hole")]
+    blips = [(feed, info) for feed, info in sorted(note.items())
+             if isinstance(info, dict) and not info.get("hole")]
+    if holes:
+        head = doc.add_paragraph()
+        _rtl(head)
+        head.add_run("مصادر فقدت تغطية اليوم").bold = True
+        for feed, info in holes:
+            line = doc.add_paragraph()
+            _rtl(line)
+            line.add_run(source_health_line(feed, info))
+    if blips:
+        head = doc.add_paragraph()
+        _rtl(head)
+        head.add_run(EXCUSED_LEAD).bold = True
+        for feed, info in blips:
+            line = doc.add_paragraph()
+            _rtl(line)
+            line.add_run(source_health_line(feed, info))
+
+
 def render_docx(report: dict, destination: Path) -> None:
     # The 22:00 report reuses verified original JPEGs from Sent, and adopts
     # the owner's 1-Nov ministry reference: navy/gold cover, source summary,
@@ -430,8 +484,7 @@ def render_docx(report: dict, destination: Path) -> None:
     # Keep all source statuses in a compact paragraph: this avoids
     # a near-empty third page without shrinking authentic screenshots.
     if report["sources"]:
-        source_names = {"hapi": "جريدة حابي", "almasryalyoum": "المصري اليوم",
-                        "shorouk": "بوابة الشروق", "alborsa": "جريدة البورصة", "masrawy": "مصراوي", "almessa": "المساء", "elbalad": "صدى البلد", "vetogate": "فيتو", "dailynewsegypt": "ديلي نيوز إيجيبت", "egyptindependent": "إيجيبت إندبندنت", "enterpriseam": "إنتربرايز مصر", "egyptianstreets": "إيجيبشن ستريتس", "skynewsarabia": "سكاي نيوز عربية", "inp_official": "معهد التخطيط القومي"}
+        source_names = SOURCE_ARABIC_NAMES
         source_statuses = []
         for feed in report["sources"]:
             name = source_names.get(feed["feed_id"], feed["feed_id"])
@@ -442,6 +495,7 @@ def render_docx(report: dict, destination: Path) -> None:
         p = doc.add_paragraph()
         _rtl(p)
         p.add_run(" | ".join(source_statuses))
+    render_source_health(doc, report)
     p = doc.add_paragraph()
     _rtl(p)
     p.add_run("تنبيه منهجي: " + report["limitations"])

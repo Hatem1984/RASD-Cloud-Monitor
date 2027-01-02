@@ -24,8 +24,9 @@ from urllib.parse import urlsplit
 
 from cloud_proof_report import proof_capture, word_images_match_capture_digests
 from daily_report import CAIRO, cairo_display_time, render_docx
-from delivery_bridge import (PrivateGitHubLedger, now_iso, record_source_health,
-                             reserve_entry, upgraded_ledger)
+from delivery_bridge import (PrivateGitHubLedger, day_source_health, now_iso,
+                             record_source_health, reserve_entry,
+                             upgraded_ledger)
 from monitor import SOURCE_FAILURE_CODES, article_id, inspect
 from gate11_runner import candidate_from_feed
 from known_dead_sources import confirmed_dead
@@ -1362,7 +1363,8 @@ def send_split_rollup(*, parts: list, day: str, config: dict, output: Path,
                 approved_copy=approved_report_copy(sender, recipient),
                 title=title,
                 start="الساعة 22:00 من اليوم السابق بتوقيت القاهرة",
-                end=end_label, config=config)
+                end=end_label, config=config,
+                source_health=day_source_health(state, day))
         else:
             doc, _ = prepare_word(
                 part, config, output, title=title,
@@ -1895,7 +1897,8 @@ def run_scheduled(mode: str, clock: datetime | None = None) -> dict:
                             approved_copy=approved_report_copy(sender, recipient),
                             title=title,
                             start="الساعة 22:00 من اليوم السابق بتوقيت القاهرة",
-                            end=end_label, config=config)
+                            end=end_label, config=config,
+                            source_health=day_source_health(state, day))
                     else:
                         # Offline legacy/test mode: no IMAP and no new sends.
                         doc, _ = prepare_word(
