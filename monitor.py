@@ -286,6 +286,39 @@ _PROTECTED_BLOCKS = re.compile(rb"<!\[CDATA\[.*?\]\]>|<!--.*?-->", re.S)
 _ILLEGAL_CONTROL = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
+# Content appended after the feed's own closing tag. Only a document that
+# parses completely is truncated, and only when the discarded bytes hold no
+# item at all: a trailing <item> or <entry> could be a real story, so that case
+# fails the source exactly as it did before.
+_ROOT_CLOSE = re.compile(rb"</(?:rss|feed|rdf:RDF)\s*>", re.I)
+
+
+def drop_trailing_junk(data: bytes) -> tuple[bytes, int]:
+    """Drop content a publisher appended after the feed's closing tag.
+
+    Returns (data, dropped_bytes). The data is returned untouched unless the
+    document up to the last root close parses on its own and the discarded tail
+    carries neither <item nor <entry.
+    """
+    if not isinstance(data, bytes):
+        return data, 0
+    closes = list(_ROOT_CLOSE.finditer(data))
+    if not closes:
+        return data, 0
+    head = data[:closes[-1].end()]
+    tail = data[closes[-1].end():]
+    if not tail.strip():
+        return data, 0
+    lowered = tail.lower()
+    if b"<item" in lowered or b"<entry" in lowered:
+        return data, 0
+    try:
+        ET.fromstring(head)
+    except ET.ParseError:
+        return data, 0
+    return head, len(tail)
+
+
 def repair_xml_tokens(data: bytes) -> tuple[bytes, dict]:
     """Apply only the two text-preserving repairs. Returns (data, counts)."""
     counts = {"bare_ampersand": 0, "control_character": 0}
@@ -769,6 +802,11 @@ def inspect(config: dict, fetch=read_feed, now=None, *, article_limit: int = 15,
                           % (feed["id"], repaired["bare_ampersand"],
                              repaired["control_character"]),
                           flush=True)
+                data, trailing = drop_trailing_junk(data)
+                if trailing:
+                    record["xml_trailing_dropped"] = trailing
+                    print("::warning::RASD_XML_TRAILING_DROPPED feed=%s"
+                          " bytes=%d" % (feed["id"], trailing), flush=True)
                 if entity_count:
                     record["xml_entities_normalised"] = entity_count
                     # Name the entity that was rewritten instead of assuming
