@@ -13,7 +13,7 @@ import re
 import smtplib
 import ssl
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -41,6 +41,122 @@ QUEUE_MAX_WAITING = 5000
 QUEUE_MAX_RECENT_LOSSES = 50
 LOST_REASONS = ("vanished_from_feed", "expired_before_delivery")
 DAY_KEY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+# Schema 4 adds the per-window source-health record. It lives here because
+# this ledger is the only durable store the hourly run already writes to.
+HEALTH_SCHEMA_VERSION = 4
+HEALTH_DAYS_KEPT = 7
+HEALTH_MAX_WINDOWS_PER_DAY = 48
+WINDOW_KEY = re.compile(r"^(?:[01]\d|2[0-3]):00Z$")
+FEED_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,49}$")
+FAILURE_KEY = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+
+
+def empty_source_health() -> dict:
+    """Which source failed in which window, kept for a week."""
+    return {"days": {}}
+
+
+def _validate_source_health(health: dict) -> dict:
+    if not isinstance(health, dict) or set(health) != {"days"}:
+        raise ValueError("invalid_source_health_shape")
+    days = health["days"]
+    if not isinstance(days, dict) or len(days) > HEALTH_DAYS_KEPT:
+        raise ValueError("invalid_source_health_days")
+    for day, windows in days.items():
+        if not isinstance(day, str) or not DAY_KEY.fullmatch(day):
+            raise ValueError("invalid_source_health_day")
+        if (not isinstance(windows, dict)
+                or len(windows) > HEALTH_MAX_WINDOWS_PER_DAY):
+            raise ValueError("invalid_source_health_windows")
+        for window, failures in windows.items():
+            if not isinstance(window, str) or not WINDOW_KEY.fullmatch(window):
+                raise ValueError("invalid_source_health_window")
+            if not isinstance(failures, dict) or len(failures) > 200:
+                raise ValueError("invalid_source_health_failures")
+            for feed_id, code in failures.items():
+                if not isinstance(feed_id, str) or not FEED_KEY.fullmatch(feed_id):
+                    raise ValueError("invalid_source_health_feed")
+                if not isinstance(code, str) or not FAILURE_KEY.fullmatch(code):
+                    raise ValueError("invalid_source_health_code")
+    return health
+
+
+def record_source_health(state: dict, day: str, window: str,
+                         failures: dict) -> dict:
+    """Write one window's failures. Idempotent: a re-run cannot double count.
+
+    An empty mapping still records the window, so the day knows how many runs
+    it saw and the previous-window guard can tell "clean" from "not run".
+    """
+    state = upgraded_ledger(state)
+    if not isinstance(day, str) or not DAY_KEY.fullmatch(day):
+        raise ValueError("invalid_source_health_day")
+    if not isinstance(window, str) or not WINDOW_KEY.fullmatch(window):
+        raise ValueError("invalid_source_health_window")
+    if not isinstance(failures, dict):
+        raise ValueError("invalid_source_health_failures")
+    clean = {}
+    for feed_id, code in failures.items():
+        if not isinstance(feed_id, str) or not FEED_KEY.fullmatch(feed_id):
+            raise ValueError("invalid_source_health_feed")
+        if not isinstance(code, str) or not FAILURE_KEY.fullmatch(code):
+            raise ValueError("invalid_source_health_code")
+        clean[feed_id] = code
+    new = json.loads(json.dumps(state))
+    days = new["source_health"]["days"]
+    windows = days.setdefault(day, {})
+    windows[window] = clean
+    if len(windows) > HEALTH_MAX_WINDOWS_PER_DAY:
+        raise ValueError("invalid_source_health_windows")
+    for stale in sorted(days)[:-HEALTH_DAYS_KEPT]:
+        days.pop(stale, None)
+    _validate_source_health(new["source_health"])
+    return new
+
+
+def source_health_runs(state: dict, day: str) -> int:
+    """How many windows were recorded for that day."""
+    days = (state.get("source_health") or {}).get("days") or {}
+    windows = days.get(day) or {}
+    return len(windows)
+
+
+def source_health_failures(state: dict, day: str) -> dict:
+    """How many recorded windows each feed failed in, for that day."""
+    days = (state.get("source_health") or {}).get("days") or {}
+    windows = days.get(day) or {}
+    counts = {}
+    for failures in windows.values():
+        for feed_id in failures:
+            counts[feed_id] = counts.get(feed_id, 0) + 1
+    return counts
+
+
+def failed_in_previous_window(state: dict, day: str, window: str,
+                              feed_id: str) -> bool:
+    """Did this feed fail in the window immediately before this one?
+
+    A reviewed publisher-side fault is only excused while it is intermittent.
+    Failing hour after hour is a real loss of coverage.
+    """
+    try:
+        hour = int(window.split(":")[0])
+        when = datetime.fromisoformat(day + "T00:00:00+00:00")
+    except (AttributeError, ValueError):
+        raise ValueError("invalid_source_health_window") from None
+    if hour == 0:
+        previous_day = (when - timedelta(days=1)).date().isoformat()
+        previous_window = "23:00Z"
+    else:
+        previous_day = day
+        previous_window = "%02d:00Z" % (hour - 1)
+    days = (state.get("source_health") or {}).get("days") or {}
+    failures = (days.get(previous_day) or {}).get(previous_window)
+    if not isinstance(failures, dict):
+        return False
+    return feed_id in failures
 
 
 def empty_queue() -> dict:
@@ -108,11 +224,13 @@ def validate_ledger(state: dict) -> dict:
         raise ValueError("invalid_private_ledger_shape")
     version = state.get("schema_version")
     expected = {"schema_version", "entries", "approved_recipient_sha256"}
-    if version == QUEUE_SCHEMA_VERSION:
+    if version in (QUEUE_SCHEMA_VERSION, HEALTH_SCHEMA_VERSION):
         expected = expected | {"queue"}
+    if version == HEALTH_SCHEMA_VERSION:
+        expected = expected | {"source_health"}
     if set(state) != expected:
         raise ValueError("invalid_private_ledger_shape")
-    if (version not in (2, QUEUE_SCHEMA_VERSION)
+    if (version not in (2, QUEUE_SCHEMA_VERSION, HEALTH_SCHEMA_VERSION)
             or not isinstance(state["entries"], dict)
             or not isinstance(state["approved_recipient_sha256"], str)
             or not RECIPIENT_DIGEST.fullmatch(state["approved_recipient_sha256"])):
@@ -129,19 +247,23 @@ def validate_ledger(state: dict) -> dict:
         if item["status"] == "smtp_accepted":
             if not isinstance(item.get("accepted_at"), str) or not isinstance(item.get("message_id"), str):
                 raise ValueError("invalid_smtp_receipt")
-    if version == QUEUE_SCHEMA_VERSION:
+    if version in (QUEUE_SCHEMA_VERSION, HEALTH_SCHEMA_VERSION):
         _validate_queue(state["queue"])
+    if version == HEALTH_SCHEMA_VERSION:
+        _validate_source_health(state["source_health"])
     return state
 
 
 def upgraded_ledger(state: dict) -> dict:
-    """Return a schema-3 copy. A schema-2 ledger gains an empty queue."""
+    """Return a current-schema copy, adding whatever the version lacks."""
     validate_ledger(state)
-    if state["schema_version"] == QUEUE_SCHEMA_VERSION:
+    if state["schema_version"] == HEALTH_SCHEMA_VERSION:
         return state
     upgraded = json.loads(json.dumps(state))
-    upgraded["schema_version"] = QUEUE_SCHEMA_VERSION
-    upgraded["queue"] = empty_queue()
+    if state["schema_version"] == 2:
+        upgraded["queue"] = empty_queue()
+    upgraded["schema_version"] = HEALTH_SCHEMA_VERSION
+    upgraded["source_health"] = empty_source_health()
     validate_ledger(upgraded)
     return upgraded
 
