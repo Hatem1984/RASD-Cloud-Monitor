@@ -194,6 +194,20 @@ def _ministry_term_present(value: str, saved_keywords: list[str]) -> bool:
     )
 
 
+def _item_declares_no_date(node, kind: str = "rss") -> bool:
+    """True only when the item carries no date element at all.
+
+    An item with no publication date cannot belong in an hourly report, so it
+    is skipped and counted rather than failing the whole source. An element
+    that is present but empty, malformed, or without a timezone is a defect
+    and still fails the source: no date is ever assigned, inferred or borrowed.
+    """
+    fields = ["pubDate", _DC_DATE]
+    if kind == "feed":
+        fields += [_ATOM + "published", _ATOM + "updated"]
+    return not any(node.find(field) is not None for field in fields)
+
+
 def _publisher_timestamp(node) -> tuple[datetime, str] | None:
     """Never invent timezone or treat RSS fetch time as publication time.
 
@@ -448,11 +462,18 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
         identities = {}
         items = _feed_items(root, kind)
         future_count = 0
+        dateless = 0
         for item in items:
             title = _item_title(item, kind)
             link = _item_link(item, kind)
             if not title or not is_publisher_link(link, feed["allowed_article_hosts"]):
                 raise ValueError("rss_original_item_identity_unverifiable")
+            # Scoping, not salvage: an item with no date at all cannot be
+            # placed in an hour, so it is skipped and counted. Identity was
+            # checked first, so a foreign link still fails the source.
+            if _item_declares_no_date(item, kind):
+                dateless += 1
+                continue
             # The original Masrawy RSS has unzoned pubDate. Fetching EVERY
             # unrelated article's HTML made one unrelated NewsArticle
             # discrepancy block all ministry coverage (confirmed Nov 17
@@ -502,6 +523,20 @@ def parse_rss(data: bytes, feed: dict, keywords: list[str], now=None, recent_hou
         # cannot establish healthy current coverage. Do not guess offsets.
         if items and future_count == len(items):
             raise ValueError("rss_original_item_future_date")
+        if dateless:
+            if dateless == len(items):
+                # Nothing in the feed can be placed in an hour.
+                raise ValueError("rss_original_item_date_unverifiable")
+            share = dateless / len(items)
+            print("::warning::RASD_ITEM_SKIPPED_NO_DATE feed=%s skipped=%d"
+                  " considered=%d share=%.2f"
+                  % (feed["id"], dateless, len(items) - dateless, share),
+                  flush=True)
+            if share > 1 / 3:
+                # The feed has changed shape: that is a config question, not
+                # a routine skip.
+                print("::warning::RASD_FEED_SHAPE_CHANGED feed=%s skipped=%d"
+                      " share=%.2f" % (feed["id"], dateless, share), flush=True)
     # Owner-approved documented external date conflict: keep fetching and
     # validating the feed, but no admission or healthy claim until original
     # publisher evidence resolves the conflict and the explicit hold is lifted.
