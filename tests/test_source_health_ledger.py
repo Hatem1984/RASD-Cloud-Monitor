@@ -248,6 +248,41 @@ class DayClauseTests(unittest.TestCase):
         self.assertNotIn("hapi", known)
 
 
+class HoldVersusFaultTests(unittest.TestCase):
+    """A hold we chose is never reported as a source that broke."""
+
+    def test_a_supplement_hold_is_ours_not_the_publisher_s(self):
+        import daily_report
+        self.assertTrue(daily_report.is_hold(
+            {"codes": ["rss_supplement_coverage_hold"]}))
+        self.assertTrue(daily_report.is_hold(
+            {"codes": ["rss_supplement_identity_conflict"]}))
+        self.assertFalse(daily_report.is_hold({"codes": ["rss_xml_malformed"]}))
+        self.assertFalse(daily_report.is_hold(
+            {"codes": ["rss_supplement_coverage_hold", "http_429"]}))
+        self.assertFalse(daily_report.is_hold({"codes": []}))
+
+    def test_the_hold_line_does_not_say_the_source_was_unreachable(self):
+        import daily_report
+        line = daily_report.source_health_line(
+            "almasryalyoum",
+            {"missed": 2, "runs": 2, "codes": ["rss_supplement_coverage_hold"],
+             "hole": True})
+        self.assertIn("لم نُثبت تغطية الملحق", line)
+        self.assertNotIn("تعذّر الوصول", line)
+        self.assertIn("المصري اليوم", line)
+        # The fact that the primary feed was fine travels in the line itself.
+        self.assertIn("المصدر الأساسي كان متاحًا", line)
+        self.assertTrue(daily_report.HOLD_LEAD.endswith(":"))
+
+    def test_a_fault_line_still_says_unreachable(self):
+        import daily_report
+        line = daily_report.source_health_line(
+            "aawsat", {"missed": 1, "runs": 9, "codes": ["rss_xml_malformed"],
+                       "hole": True})
+        self.assertIn("تعذّر الوصول", line)
+
+
 class WriterTests(unittest.TestCase):
     """The hourly run records the window, and a write can never fail an hour."""
 
