@@ -248,7 +248,23 @@ def _word_hyperlink(paragraph, url, label="فتح الخبر في موقع ال�
 
 
 SOURCE_ARABIC_NAMES = {"hapi": "جريدة حابي", "almasryalyoum": "المصري اليوم",
-                        "shorouk": "بوابة الشروق", "alborsa": "جريدة البورصة", "masrawy": "مصراوي", "almessa": "المساء", "elbalad": "صدى البلد", "vetogate": "فيتو", "dailynewsegypt": "ديلي نيوز إيجيبت", "egyptindependent": "إيجيبت إندبندنت", "enterpriseam": "إنتربرايز مصر", "egyptianstreets": "إيجيبشن ستريتس", "skynewsarabia": "سكاي نيوز عربية", "inp_official": "معهد التخطيط القومي"}
+                        "shorouk": "بوابة الشروق", "alborsa": "جريدة البورصة", "masrawy": "مصراوي", "almessa": "المساء", "elbalad": "صدى البلد", "vetogate": "فيتو", "dailynewsegypt": "ديلي نيوز إيجيبت", "egyptindependent": "إيجيبت إندبندنت", "enterpriseam": "إنتربرايز مصر", "egyptianstreets": "إيجيبشن ستريتس", "skynewsarabia": "سكاي نيوز عربية", "inp_official": "معهد التخطيط القومي",
+    "alnaharegypt": "النهار",
+    "aawsat": "الشرق الأوسط",
+    "cnnarabic": "CNN بالعربية",
+    "bbcarabic": "بي بي سي عربي",
+    "aljazeera_ar": "الجزيرة نت",
+    "un_news": "أخبار الأمم المتحدة",
+    "amwalalghad": "أموال الغد",
+    "gnews_planning_minister": "بحث جوجل: وزير التخطيط",
+    "gnews_planning_ministry": "بحث جوجل: وزارة التخطيط",
+    "gnews_planning_institute": "بحث جوجل: معهد التخطيط القومي",
+    "gnews_planning_minister_f": "بحث جوجل: وزيرة التخطيط"
+}
+
+# Only outlets whose own short Arabic name is certain appear here. Anything
+# else is named by its feed id, because a guessed name is worse than a slug.
+# The map is display-only: it changes no monitoring, counting or status.
 
 # Plain Arabic for the failure codes that reach the daily source clause.
 # Anything else says only that the source could not be reached.
