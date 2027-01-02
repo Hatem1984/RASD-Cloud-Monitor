@@ -270,7 +270,9 @@ SOURCE_ARABIC_NAMES = {"hapi": "جريدة حابي", "almasryalyoum": "المص
 # Anything else says only that the source could not be reached.
 SOURCE_REASON_AR = {
     "rss_xml_malformed": "خلل في صيغة RSS من جهة الناشر",
-    "rss_supplement_coverage_hold": "ملحق التغطية لم يُقرأ",
+    "rss_supplement_coverage_hold": "تعذّر إثبات تغطية المصدر الإضافي",
+    "rss_supplement_identity_conflict": "تعارض في هوية خبر المصدر الإضافي",
+    "masry_supplement_scope_hold": "نطاق المصدر الإضافي غير مطابق",
     "http_429": "حد الطلبات من جهة الناشر",
     "network_timeout": "انقطاع في الاتصال",
     "rss_original_item_identity_unverifiable": "تعذّر التحقق من هوية الخبر",
@@ -278,6 +280,21 @@ SOURCE_REASON_AR = {
 }
 EXCUSED_LEAD = ("فيه مصادر بتفشل في ساعات متقطعة، والاسم والعدد بيظهرا"
                 " في التقرير اليومي.")
+# Codes that mean WE held the source, not that the publisher broke. The primary
+# feed was readable; what failed is the coverage proof we require on top of it.
+# These must never be reported as a source that went down.
+HOLD_SOURCE_CODES = frozenset({
+    "rss_supplement_coverage_hold",
+    "rss_supplement_identity_conflict",
+    "masry_supplement_scope_hold",
+})
+HOLD_LEAD = "أوقفناها نحن اليوم:"
+
+
+def is_hold(info: dict) -> bool:
+    """True when every code behind a source's misses is a hold we chose."""
+    codes = info.get("codes") or []
+    return bool(codes) and all(code in HOLD_SOURCE_CODES for code in codes)
 
 
 def source_health_line(feed_id: str, info: dict) -> str:
@@ -285,8 +302,16 @@ def source_health_line(feed_id: str, info: dict) -> str:
     name = SOURCE_ARABIC_NAMES.get(feed_id, feed_id)
     reasons = "، ".join(SOURCE_REASON_AR.get(code, "تعذّر الوصول")
                         for code in (info.get("codes") or []))
-    line = ("%s: تعذّر الوصول في %s من %s ساعة"
-            % (name, info.get("missed", 0), info.get("runs", 0)))
+    if is_hold(info):
+        # We held it; the publisher did not break. The fact that the primary
+        # feed was readable travels in the line, not in the header, and the
+        # reason codes are our own so they are not repeated as a cause.
+        return ("%s: لم نُثبت تغطية الملحق في %s من %s ساعة،"
+                " والمصدر الأساسي كان متاحًا"
+                % (name, info.get("missed", 0), info.get("runs", 0)))
+    else:
+        line = ("%s: تعذّر الوصول في %s من %s ساعة"
+                % (name, info.get("missed", 0), info.get("runs", 0)))
     return line + (" (" + reasons + ")" if reasons else "")
 
 
@@ -295,15 +320,25 @@ def render_source_health(doc, report: dict) -> None:
     note = report.get("source_health") or {}
     if not isinstance(note, dict) or not note:
         return
-    holes = [(feed, info) for feed, info in sorted(note.items())
-             if isinstance(info, dict) and info.get("hole")]
-    blips = [(feed, info) for feed, info in sorted(note.items())
-             if isinstance(info, dict) and not info.get("hole")]
+    holds = [(feed, info) for feed, info in sorted(note.items())
+             if isinstance(info, dict) and is_hold(info)]
+    faults = [(feed, info) for feed, info in sorted(note.items())
+              if isinstance(info, dict) and not is_hold(info)]
+    holes = [(feed, info) for feed, info in faults if info.get("hole")]
+    blips = [(feed, info) for feed, info in faults if not info.get("hole")]
     if holes:
         head = doc.add_paragraph()
         _rtl(head)
         head.add_run("مصادر فقدت تغطية اليوم").bold = True
         for feed, info in holes:
+            line = doc.add_paragraph()
+            _rtl(line)
+            line.add_run(source_health_line(feed, info))
+    if holds:
+        head = doc.add_paragraph()
+        _rtl(head)
+        head.add_run(HOLD_LEAD).bold = True
+        for feed, info in holds:
             line = doc.add_paragraph()
             _rtl(line)
             line.add_run(source_health_line(feed, info))
