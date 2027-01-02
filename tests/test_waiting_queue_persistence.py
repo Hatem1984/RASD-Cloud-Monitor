@@ -73,8 +73,18 @@ class LedgerSchema(unittest.TestCase):
         state = ledger_state(version=2)
         self.assertIs(validate_ledger(state), state)
         upgraded = upgraded_ledger(state)
-        self.assertEqual(upgraded["schema_version"], 3)
+        # Schema 4 adds the per-window source-health record on top of the queue.
+        self.assertEqual(upgraded["schema_version"], 4)
         self.assertEqual(upgraded["queue"], empty_queue())
+        self.assertEqual(upgraded["source_health"], {"days": {}})
+        validate_ledger(upgraded)
+
+    def test_a_schema_three_ledger_keeps_its_queue_and_gains_the_record(self):
+        state = ledger_state(version=3)
+        upgraded = upgraded_ledger(state)
+        self.assertEqual(upgraded["schema_version"], 4)
+        self.assertEqual(upgraded["queue"], state["queue"])
+        self.assertEqual(upgraded["source_health"], {"days": {}})
         validate_ledger(upgraded)
 
     def test_a_schema_three_ledger_needs_its_queue(self):
